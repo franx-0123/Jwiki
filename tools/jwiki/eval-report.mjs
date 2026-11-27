@@ -75,7 +75,9 @@ ${profile ? `<h2>测试环境（体量与复杂度）</h2>
 ${table(['维度', '数值'], [
   ['素材', `${profile.素材.条数} 条 / ${profile.素材.总字数.toLocaleString()} 字`],
   ['素材字数分布', `中位 ${profile.素材.字数分布.中位} 字（p25 ${profile.素材.字数分布.p25} / p75 ${profile.素材.字数分布.p75}）`],
-  ['页面', `${profile.页面.篇数} 篇 / ${profile.页面.总字数.toLocaleString()} 字`],
+  ['页面（内容页）', `${profile.页面.篇数} 篇 / ${profile.页面.总字数.toLocaleString()} 字`],
+  ['页面（暂存页）', `${profile.页面.暂存页?.篇数 ?? 0} 篇 / ${(profile.页面.暂存页?.总字数 ?? 0).toLocaleString()} 字（不参与检索）`],
+  ['wiki 合计', `${(profile.页面.wiki合计字数 ?? profile.页面.总字数).toLocaleString()} 字`],
   ['页面行数', `中位 ${profile.页面.行数分布.中位} 行（最长 ${profile.页面.行数分布.最大}）`],
   ['每页来源', `中位 ${profile.页面.每页来源数.中位} / 最多 ${profile.页面.每页来源数.最大}`],
   ['每页引文', `中位 ${profile.页面.每页引文数.中位}`],

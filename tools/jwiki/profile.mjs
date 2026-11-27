@@ -55,6 +55,8 @@ const pages = walk(path.join(dir, 'wiki')).map((f) => {
 });
 
 const contentPages = pages.filter((p) => !/待整合素材$/.test(p.name) && !/^_/.test(p.name));
+const stagingPages = pages.filter((p) => /待整合素材$/.test(p.name));
+const stagingChars = stagingPages.reduce((s, p) => s + p.chars, 0);
 
 const byDomain = {};
 for (const p of pages) { (byDomain[p.domain] ||= []).push(p); }
@@ -104,8 +106,11 @@ const profile = {
     每千字引文密度: +((contentPages.reduce((s, p) => s + p.quotes, 0) / Math.max(1, contentPages.reduce((s, p) => s + p.chars, 0))) * 1000).toFixed(2),
     主题词表规模: uniqTerms.size,
     分域: domainRows,
-  },
-  检测环境: evalReport ? {
+      暂存页: { 篇数: stagingPages.length, 总字数: stagingChars },
+      wiki合计字数: contentPages.reduce((s, p) => s + p.chars, 0) + stagingChars,
+    },
+    检测环境: evalReport ? {
+
     评测样本: evalReport.report.样本,
     快照: evalReport.report.快照,
     总耗时秒: evalReport.report.性能.耗时秒,
