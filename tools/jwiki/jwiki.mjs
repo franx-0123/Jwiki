@@ -906,12 +906,14 @@ function buildIndex(cfg) {
     const body = t.replace(/^---\n[\s\S]*?\n---\n?/, '');
     const get = (k) => (fm.match(new RegExp(`^${k}:\\s*(.+)$`, 'm')) || [])[1] || '';
     pages.push({
+      staging: /待整合素材$/.test(path.basename(f, '.md')),   // 证据暂存页：不进页面通道
       kind: 'wiki', id: path.basename(f, '.md'), title: get('title').replace(/^"|"$/g, '') || path.basename(f, '.md'),
       file: rel(cfg.root, f), body,
       keywords: get('keywords').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean),
       aliases: get('aliases').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean),
       sources: [...(get('sources').match(/[A-Z]\d{3}/g) || [])],
       updated: get('lastMerged') || get('updated'),
+      parent: get('parent'),
     });
   }
   const rawToPages = {};
@@ -934,7 +936,7 @@ function buildIndex(cfg) {
       added: (t.match(/^added:\s*(\S+)$/m) || [])[1] || (t.match(/^date:\s*(\S+)$/m) || [])[1] || '',
     });
   }
-  return { version: 1, pages, rawToPages, rawDocs };
+  return { version: 3, pages, rawToPages, rawDocs };   // 索引结构变更时递增，强制重建缓存
 }
 
 function cmdQuery(args) {
@@ -961,7 +963,7 @@ function cmdQuery(args) {
   const cachePath = path.join(cfg.root, 'review', `.检索索引-${indexKey(cfg)}.bin`);
   let built = PREBUILT_INDEX;
   if (!opt['no-cache'] && fs.existsSync(cachePath)) {
-    try { built = v8.deserialize(fs.readFileSync(cachePath)); } catch { built = null; }
+    try { built = v8.deserialize(fs.readFileSync(cachePath)); if (built && built.version !== 3) built = null; } catch { built = null; }
   }
   if (!built) {
     built = buildIndex(cfg);
@@ -978,7 +980,8 @@ function cmdQuery(args) {
     if (d.privacy !== 'public' && !includePrivate) { filtered++; continue; }
     docs.push(d);
   }
-  if (!opt['raw-only']) docs.push(...pages);
+  // 暂存页只是证据容器，不作为检索单元（否则会改变 avgdl/idf 并挤占结果）
+  if (!opt['raw-only']) docs.push(...pages.filter((p) => !p.staging));
 
   mark('索引就绪'); const N = docs.length || 1;
   const avgdl = docs.reduce((s, d) => s + d.body.length, 0) / N;
@@ -1017,6 +1020,8 @@ function cmdQuery(args) {
     if (!matched.length && !strong.length) continue;
 
     if (matched.length && matched.some((tk) => d.titleLower.includes(tk))) score *= TITLE_BOOST;
+    // 子页轻微降权：拆页后子页内容更聚焦，容易压过父页；读者要的是主题入口
+    if (d.parent) score *= 0.92;
     if (d.kind === 'wiki') score *= PAGE_BOOST;
     // 时效权重：同等相关性下，旧内容降权（不剔除，只调整排序）
     const dateStr = d.kind === 'wiki' ? d.updated : d.added;
@@ -1038,7 +1043,7 @@ function cmdQuery(args) {
   // ⑥ 组装：页面通道 / 证据通道 + 同源归并
   // 通道分别取 Top：页面与素材不混排，否则素材（继承关键词）会把页面挤出候选窗口
   const top = scored.slice(0, Math.max(K, TOPN));
-  const pageHits = scored.filter((d) => d.kind === 'wiki');
+  const pageHits = scored.filter((d) => d.kind === 'wiki' && !d.staging);   // 暂存页只走证据通道
   const rawHits = scored.filter((d) => d.kind === 'raw');
   const shownPages = pageHits.slice(0, K);
   const shownRaw = rawHits
@@ -1057,6 +1062,7 @@ function cmdQuery(args) {
 
   const shape = (d) => ({
     kind: d.kind, id: d.id, title: d.title, score: d.baseScore, rawScore: d.rawScore,
+    parent: d.parent || null,
     hk: d.hk, strongHk: d.strongHk, coverage: d.coverage,
     matchedKeywords: d.matchedKeywords, strongKeywords: d.strongKeywords,
     freshness: d.freshness, ageDays: d.ageDays === null ? null : Math.round(d.ageDays),

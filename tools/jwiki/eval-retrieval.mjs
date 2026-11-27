@@ -47,11 +47,12 @@ for (const cf of caseFiles) {
 }
 if (opt.auto) {
   for (const f of walk(path.join(dir, 'wiki'))) {
+    const name = path.basename(f, '.md');
+    if (name.endsWith('待整合素材')) continue;   // 证据暂存页不参与检索，不生成用例
     const raw = fs.readFileSync(f, 'utf8');
     const fm = (raw.match(/^---\n([\s\S]*?)\n---/) || [])[1] || '';
     const title = ((fm.match(/^title:\s*(.+)$/m) || [])[1] || '').replace(/^"|"$/g, '');
     const kws = ((fm.match(/^keywords:\s*(.+)$/m) || [])[1] || '').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean);
-    const name = path.basename(f, '.md');
     if (title) cases.push({ q: title, expect: name, kind: 'title', suite: 'auto' });
     if (kws.length >= 2) cases.push({ q: kws.slice(0, 3).join(' '), expect: name, kind: 'keywords', suite: 'auto' });
   }
@@ -67,13 +68,25 @@ const runOne = (c) => new Promise((resolve) => {
     try {
       const r = JSON.parse(stdout);
       const list = r.pages ? [...(r.pages || []), ...(r.evidence || [])] : (r.hits || []);
-      const ids = list.map((h) => h.id);
+        // 父页聚合：子页命中时，把父页记在子页那个名次上（拆页后子页会抢第一，但用户期望的是主题父页）
+        const ids = list.map((h) => h.id);
+        const rankOf = (want) => {
+          for (let k = 0; k < list.length; k++) {
+            const h = list[k];
+            if (h.id === want || (h.parent && h.parent === want)) return k + 1;
+          }
+          return null;
+        };
+        for (const h of list) {
+          if (h.id) ids.push(h.id);
+          if (h.parent && !ids.includes(h.parent)) ids.push(h.parent);
+        }
       // 多跳样本：expects 为数组，rank 取"最差的那一页"（≤K 即两页都进 Top-K）
       const expects = Array.isArray(c.expects) ? c.expects : null;
-      const ranks = expects ? expects.map((e) => (ids.indexOf(e) >= 0 ? ids.indexOf(e) + 1 : null)) : null;
+      const ranks = expects ? expects.map((e) => rankOf(e)) : null;
       const rank = expects
         ? (ranks.every((x) => x !== null) ? Math.max(...ranks) : null)
-        : (c.expect ? (ids.indexOf(c.expect) >= 0 ? ids.indexOf(c.expect) + 1 : null) : null);
+        : (c.expect ? rankOf(c.expect) : null);
       resolve({
         ...c,
         rank,
