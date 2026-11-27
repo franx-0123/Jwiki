@@ -10,6 +10,15 @@ const argv = [maybeDiff, ...rest].filter(Boolean);
 for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true;
 const diffPath = argv.find((x) => !x.startsWith('--') && x.endsWith('.json'));
 
+// 可选：--corpus <库> 时自动生成本次评测的体量画像（素材字数/页面复杂度/密度）
+let profile = null;
+if (opt.corpus) {
+  try {
+    const { execFileSync } = await import('node:child_process');
+    const out = execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname.slice(1)), 'profile.mjs'), opt.corpus, '--eval', runPath], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    profile = JSON.parse(out).画像;
+  } catch (e) { console.error('体量画像生成失败：' + String(e.message || e).slice(0, 80)); }
+}
 const run = JSON.parse(fs.readFileSync(runPath, 'utf8'));
 const rep = run.report;
 const diff = diffPath && fs.existsSync(diffPath) ? JSON.parse(fs.readFileSync(diffPath, 'utf8')) : null;
@@ -62,6 +71,21 @@ ${card('总体 MRR', String(rep.总体.MRR))}
 ${card('负样本拒答', `${rep.拒答.已拒答}/${rep.拒答.负样本}`)}
 ${card('正样本误拒', rep.拒答.误拒率)}
 </div>
+${profile ? `<h2>测试环境（体量与复杂度）</h2>
+${table(['维度', '数值'], [
+  ['素材', `${profile.素材.条数} 条 / ${profile.素材.总字数.toLocaleString()} 字`],
+  ['素材字数分布', `中位 ${profile.素材.字数分布.中位} 字（p25 ${profile.素材.字数分布.p25} / p75 ${profile.素材.字数分布.p75}）`],
+  ['页面', `${profile.页面.篇数} 篇 / ${profile.页面.总字数.toLocaleString()} 字`],
+  ['页面行数', `中位 ${profile.页面.行数分布.中位} 行（最长 ${profile.页面.行数分布.最大}）`],
+  ['每页来源', `中位 ${profile.页面.每页来源数.中位} / 最多 ${profile.页面.每页来源数.最大}`],
+  ['每页引文', `中位 ${profile.页面.每页引文数.中位}`],
+  ['引文密度', `${profile.页面.每千字引文密度} 处/千字`],
+  ['主题词表', `${profile.页面.主题词表规模} 个`],
+  ['检索耗时', `${profile.检测环境.每条均摊毫秒} ms/条（并行摊薄）`],
+  ['语料快照', profile.检测环境.快照.sha256],
+])}
+<p style="color:#86909c;font-size:12px">说明：指标必须与体量一起读——同一套参数在 800 条素材与 8000 条素材上的表现不可直接比较。</p>
+` : ''}
 <h2>分层结果</h2>
 ${table(['类型', '样本', 'Recall@1', 'Recall@5', 'MRR', '说明'], kindRows)}
 <h2>分域结果</h2>

@@ -54,6 +54,8 @@ const pages = walk(path.join(dir, 'wiki')).map((f) => {
   };
 });
 
+const contentPages = pages.filter((p) => !/待整合素材$/.test(p.name) && !/^_/.test(p.name));
+
 const byDomain = {};
 for (const p of pages) { (byDomain[p.domain] ||= []).push(p); }
 const domainRows = Object.entries(byDomain).map(([d, list]) => ({
@@ -92,14 +94,14 @@ const profile = {
     域分布: raws.reduce((m, r) => (m[r.domain || '未标'] = (m[r.domain || '未标'] || 0) + 1, m), {}),
   },
   页面: {
-    篇数: pages.length,
-    总字数: pages.reduce((s, p) => s + p.chars, 0),
-    行数分布: stat(pages.map((p) => p.lines)),
-    每页来源数: stat(pages.map((p) => p.sources)),
-    每页引文数: stat(pages.map((p) => p.quotes)),
-    每页小节数: stat(pages.map((p) => p.sections)),
-    每页双链数: stat(pages.map((p) => p.links)),
-    每千字引文密度: +((pages.reduce((s, p) => s + p.quotes, 0) / Math.max(1, pages.reduce((s, p) => s + p.chars, 0))) * 1000).toFixed(2),
+    篇数: contentPages.length,
+    总字数: contentPages.reduce((s, p) => s + p.chars, 0),
+    行数分布: stat(contentPages.map((p) => p.lines)),
+    每页来源数: stat(contentPages.map((p) => p.sources)),
+    每页引文数: stat(contentPages.map((p) => p.quotes)),
+    每页小节数: stat(contentPages.map((p) => p.sections)),
+    每页双链数: stat(contentPages.map((p) => p.links)),
+    每千字引文密度: +((contentPages.reduce((s, p) => s + p.quotes, 0) / Math.max(1, contentPages.reduce((s, p) => s + p.chars, 0))) * 1000).toFixed(2),
     主题词表规模: uniqTerms.size,
     分域: domainRows,
   },
