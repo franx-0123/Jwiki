@@ -608,16 +608,31 @@ function cmdPlan(args) {
 
   if (opt['write-queue']) {
     withLock(dir, () => {
-      writeJSON(path.join(dir, 'review', 'queue.json'), {
+      const queuePath = path.join(dir, 'review', 'queue.json');
+      // 合并而不是覆盖：已处理条目保留，未处理的用最新打分刷新，新条目追加
+      const prev = fs.existsSync(queuePath) ? readJSON(queuePath, { items: [] }) : { items: [] };
+      const prevItems = Array.isArray(prev.items) ? prev.items : [];
+      const incoming = new Map(queue.map((r) => [r.id, {
+        id: r.id, title: r.title, displayScore: r.displayScore,
+        match: r.match, delta: r.delta, confidence: r.confidence,
+        gates: r.gates, action: r.action, target: r.match?.page || null,
+        why: r.why, reasons: r.reasons, status: 'pending',
+      }]));
+      const mergedItems = [];
+      for (const p of prevItems) {
+        const fresh = incoming.get(p.id);
+        if (!fresh || ['merged', 'rejected', 'archived'].includes(p.status)) mergedItems.push(p);
+        else mergedItems.push({ ...fresh, status: 'pending' });
+        incoming.delete(p.id);
+      }
+      for (const it of incoming.values()) mergedItems.push(it);
+      writeJSON(queuePath, {
         updatedAt: new Date().toISOString(),
         thresholds: cfg.routing,
         counts: byAction,
-        items: queue.map((r) => ({
-          id: r.id, title: r.title, displayScore: r.displayScore,
-          match: r.match, delta: r.delta, confidence: r.confidence,
-          gates: r.gates, action: r.action, target: r.match?.page || null,
-          why: r.why, reasons: r.reasons, status: 'pending',
-        })),
+        合并前条数: prevItems.length,
+        本次新增: incoming.size,
+        items: mergedItems,
       });
     });
     fs.mkdirSync(path.join(dir, 'review', 'pending'), { recursive: true });

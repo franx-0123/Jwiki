@@ -56,28 +56,34 @@ console.log(`\n将并入 ${plan.length} 条；跳过：目标页超预算 ${skip
 if (DRY) process.exit(0);
 
 let ok = 0; const failed = []; let overBudget = 0;
+const appliedIds = new Set();      // 只有真正并入成功的才标记 merged
+const blockedIds = new Set();      // 被行数预算挡下的：保持 pending，下次还能再来
 for (const p of plan) {
   // 每条并入前重新检查页面行数（同一页可能连续接收多条）
   const pg = pageLines(p.target);
   if (!pg) { failed.push(`${p.id}: 目标页消失 ${p.target}`); continue; }
-  if (pg.lines > MAX_LINES) { overBudget++; continue; }
+  if (pg.lines > MAX_LINES) { overBudget++; blockedIds.add(p.id); continue; }
   try {
     const { stdout } = await run(process.execPath, [CTL, 'apply', dir, p.id, '--to', p.target], { maxBuffer: 8 * 1024 * 1024 });
-    if (/已并入/.test(stdout)) ok++; else failed.push(`${p.id}: ${stdout.trim()}`);
+    if (/已并入/.test(stdout)) { ok++; appliedIds.add(p.id); } else failed.push(`${p.id}: ${stdout.trim()}`);
   } catch (e) {
     const msg = (e.stdout || '') + (e.stderr || '');
     if (/损坏|privacy|找不到页面/.test(msg)) failed.push(`${p.id}: ${msg.trim().split('\n')[0]}`);
     else failed.push(`${p.id}: ${String(e.message || e).slice(0, 120)}`);
   }
 }
-console.log(`\n已并入 ${ok} 条${overBudget ? `，因页面达行数上限跳过 ${overBudget} 条（留待改写正文时处理）` : ''}${failed.length ? `，失败 ${failed.length} 条：` : ''}`);
+console.log(`\n已并入 ${ok} 条${overBudget ? `，因页面达行数上限跳过 ${overBudget} 条（保持 pending，等页面拆分/压缩后再来）` : ''}${failed.length ? `，失败 ${failed.length} 条：` : ''}`);
 for (const f of failed) console.log(`  ${f}`);
 
-// 更新队列状态，避免下次重复处理同一批
-if (ok > 0) {
-  const merged = new Set(plan.map((p) => p.id));
+// 更新队列状态：只把真正并入的标 merged；被预算挡下的打上标记但仍保留 pending
+if (ok > 0 || blockedIds.size > 0) {
   for (const it of queue.items || []) {
-    if (merged.has(it.id) && it.status === 'pending') { it.status = 'merged'; it.mergedAt = new Date().toISOString(); }
+    if (appliedIds.has(it.id) && it.status === 'pending') {
+      it.status = 'merged'; it.mergedAt = new Date().toISOString();
+    } else if (blockedIds.has(it.id) && it.status === 'pending') {
+      it.blockedBy = 'line-budget';
+      it.blockedAt = new Date().toISOString();
+    }
   }
   queue.updatedAt = new Date().toISOString();
   fs.writeFileSync(queuePath, JSON.stringify(queue, null, 2) + '\n', 'utf8');
