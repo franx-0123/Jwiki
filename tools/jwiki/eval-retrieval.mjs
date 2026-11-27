@@ -50,6 +50,8 @@ if (opt.auto) {
     const name = path.basename(f, '.md');
     if (name.endsWith('待整合素材')) continue;   // 证据暂存页不参与检索，不生成用例
     const raw = fs.readFileSync(f, 'utf8');
+    // 子页（有 parent）的标题是拆分产物，不作为自动用例
+    if (/^parent:\s*\S/m.test(raw)) continue;
     const fm = (raw.match(/^---\n([\s\S]*?)\n---/) || [])[1] || '';
     const title = ((fm.match(/^title:\s*(.+)$/m) || [])[1] || '').replace(/^"|"$/g, '');
     const kws = ((fm.match(/^keywords:\s*(.+)$/m) || [])[1] || '').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean);
