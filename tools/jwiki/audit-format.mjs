@@ -39,7 +39,7 @@ try {
   }
 } catch { /* 没有配置就用内置 */ }
 
-const docs = walk(path.join(dir, 'wiki')).map((f) => {
+const docsAll = walk(path.join(dir, 'wiki')).map((f) => {
   const raw = fs.readFileSync(f, 'utf8');
   const m = raw.match(/^---\n([\s\S]*?)\n---\n?/);
   const fm = m ? m[1] : '';
@@ -67,7 +67,7 @@ const docs = walk(path.join(dir, 'wiki')).map((f) => {
   const hasDisclaimer = /性质声明|不构成|不是诊疗|不是医学建议|不是处方|科普|未经核实|个人经验|个人研究|不作为.{0,6}依据/.test(head);
   return {
     file: f, rel: path.relative(dir, f).split(path.sep).join('/'), name: path.basename(f, '.md'),
-    title, type: get('type') || 'DEFAULT', status: get('status'),
+    title, type: get('type') || 'DEFAULT', status: get('status'), parent: get('parent'),
     lines: raw.split('\n').length, body, heads,
     sources: (get('sources').match(/[A-Z]\d{3}/g) || []),
     sources: (get('sources').match(/[A-Z]\d{3}/g) || []), evidenceIds, citedIds, unusedIds, quotes, hasDisclaimer,
@@ -81,8 +81,11 @@ const docs = walk(path.join(dir, 'wiki')).map((f) => {
   };
 });
 
+// 暂存页与私有页不是内容页：不参与骨架/结论审计
+  const contentDocs = docsAll.filter((d) => !/待整合素材$/.test(d.title) && d.status !== 'private');
+
 // 断链集合
-const linkTargets = new Set(docs.map((d) => d.name));
+const linkTargets = new Set(contentDocs.map((d) => d.name));
 for (const f of walk(path.join(dir, 'maps')).concat(walk(path.join(dir, 'entities')))) linkTargets.add(path.basename(f, '.md'));
 for (const f of walk(path.join(dir, 'raw'))) {
   const b = path.basename(f, '.md');
@@ -92,11 +95,11 @@ for (const f of walk(path.join(dir, 'raw'))) {
 
 const TYPE_ALIAS = { mechanism: 'concept', intervention: 'procedure', symptom: 'metric', entity: 'index', map: 'index', source: 'record' };
 
-const rows = docs.map((d) => {
+const rows = contentDocs.map((d) => { d.isSubpage = Boolean(d.parent);
   d.typeKey = TYPE_ALIAS[d.type] || d.type;
   const sk = SKELETON[d.typeKey] || SKELETON.DEFAULT;
   const headTexts = d.heads.map((h) => h.text);
-  const missing = sk.filter((alts) => {
+  const missing = (d.isSubpage || /##\s*子页导航/.test(d.body)) ? [] : sk.filter((alts) => {
     if (alts[0] === '性质声明' && d.hasDisclaimer) return false;
     return !alts.some((a) => headTexts.some((t) => t.includes(a)));
   }).map((alts) => alts[0]);
