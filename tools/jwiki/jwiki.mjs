@@ -911,7 +911,7 @@ function buildIndex(cfg) {
     const body = t.replace(/^---\n[\s\S]*?\n---\n?/, '');
     const get = (k) => (fm.match(new RegExp(`^${k}:\\s*(.+)$`, 'm')) || [])[1] || '';
     pages.push({
-      staging: /待整合素材$/.test(path.basename(f, '.md')),   // 证据暂存页：不进页面通道
+      staging: /待整合素材$/.test(path.basename(f, '.md')) || get('status') === 'private',   // 暂存页与私有页：不进检索
       kind: 'wiki', id: path.basename(f, '.md'), title: get('title').replace(/^"|"$/g, '') || path.basename(f, '.md'),
       file: rel(cfg.root, f), body,
       keywords: get('keywords').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean),
