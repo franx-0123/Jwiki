@@ -48,7 +48,7 @@ const pageLines = (name) => {
 const plan = [];
 for (const [target, items] of byTarget) {
   const lines = pageLines(target);
-  const staged = `${target}·待整合素材`;
+  const staged = /·待整合素材$/.test(target) ? target : `${target}·待整合素材`;
   if (lines !== null && lines < 240) continue;           // 主页面还有空间：交给 apply-queue
   if (pageDir.has(staged)) {                            // 暂存页已存在：直接往里放
     plan.push({ target, stage: staged, items: items.slice(0, LIMIT), mode: 'append', lines });

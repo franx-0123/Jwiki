@@ -753,7 +753,12 @@ function cmdApply(args) {
       return { verbatim, clean, s };
     });
     scoredLines.sort((a, b) => b.s - a.s);
-    let quote = (scoredLines[0]?.verbatim || '（原文没有可用正文，需人工补摘录）')
+    // 摘不出可用正文时不要写占位句：占位句放进「」会变成"伪造引用"，verify 必然报错
+    if (!scoredLines[0]?.verbatim) {
+      console.log(`跳过：${id} 原文没有可用正文，需人工补摘录（未写入页面）`);
+      return;
+    }
+    let quote = scoredLines[0].verbatim
       .replace(/」/g, '');
     if (quote.length > 120) {
       // 截断必须是"原文的前缀"，否则 verify 会判定不是逐字引用（不能加省略号）

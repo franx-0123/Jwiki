@@ -64,7 +64,7 @@ for (const [page, items] of groups) {
   if (items.length < MIN) continue;
   if (page === '(未定向)') continue;      // 没有目标的不能乱放
   const target = page;
-  const stage = `${target}·待整合素材`;
+  const stage = /·待整合素材$/.test(target) ? target : `${target}·待整合素材`;
   const files = walk(path.join(dir, 'wiki'));
   const targetFile = files.find((f) => path.basename(f, '.md') === target);
   if (!targetFile) continue;
