@@ -1,0 +1,23 @@
+# 运行产物：不进版本库
+node_modules/
+*.log
+
+# 检索索引缓存（可由语料重建）
+**/.检索索引-*.bin
+**/.检索索引-*.json
+**/.jwiki.lock
+
+# 评测/审计产物（与具体语料相关，可能含片段）
+review/
+
+# 具体知识库内容：不入库（本仓库只发代码与文档）
+/raw/
+/wiki/
+/manifest.json
+/corpus.json
+
+# 编辑器/系统
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

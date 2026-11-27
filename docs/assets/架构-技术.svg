@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="860" viewBox="0 0 1240 860" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+<defs>
+  <marker id="ar" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+    <path d="M0,0 L10,4 L0,8 z" fill="#8a94a6"/>
+  </marker>
+  <marker id="arB" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+    <path d="M0,0 L10,4 L0,8 z" fill="#1664ff"/>
+  </marker>
+  <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+    <feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.08"/>
+  </filter>
+</defs>
+<style>
+  .t{font-size:13px;fill:#1d2129}
+  .st{font-size:11.5px;fill:#5c6675}
+  .band{font-size:13px;fill:#4e5969;font-weight:600}
+  .title{font-size:22px;fill:#1d2129;font-weight:700}
+  .sub{font-size:12.5px;fill:#86909c}
+  .box{fill:#fff;stroke:#d7dbe2;rx:8}
+  .arrow{stroke:#8a94a6;stroke-width:1.4;fill:none}
+  .arrowB{stroke:#1664ff;stroke-width:1.6;fill:none}
+</style>
+<rect width="1240" height="860" fill="#fbfcfd"/>
+<text class="title" x="40" y="46">Jwiki 技术架构</text>
+<text class="sub" x="40" y="68">纯文件存储 · 零依赖运行时 · 三种接入方式</text>
+<text class="band" x="40" y="104">①　调用方</text>
+<g filter="url(#sh)"><rect x="40" y="114" width="376" height="56" rx="8" fill="#f6f8fb" stroke="#d7dbe2"/></g>
+<text class="t" x="228" y="136" text-anchor="middle" fill="#1d2129" font-weight="600">Agent / LLM</text>
+<text class="st" x="228" y="154" text-anchor="middle">经 MCP 工具调用</text>
+<g filter="url(#sh)"><rect x="432" y="114" width="376" height="56" rx="8" fill="#f6f8fb" stroke="#d7dbe2"/></g>
+<text class="t" x="620" y="136" text-anchor="middle" fill="#1d2129" font-weight="600">平台后端</text>
+<text class="st" x="620" y="154" text-anchor="middle">经 HTTP 接口调用</text>
+<g filter="url(#sh)"><rect x="824" y="114" width="376" height="56" rx="8" fill="#f6f8fb" stroke="#d7dbe2"/></g>
+<text class="t" x="1012" y="136" text-anchor="middle" fill="#1d2129" font-weight="600">运维 / 人工</text>
+<text class="st" x="1012" y="154" text-anchor="middle">经命令行调用</text>
+<text class="band" x="40" y="210">②　接入层</text>
+<g filter="url(#sh)"><rect x="40" y="220" width="376" height="58" rx="8" fill="#f0f6ff" stroke="#c9dcff"/></g>
+<text class="t" x="228" y="243" text-anchor="middle" fill="#1d2129" font-weight="600">MCP Server</text>
+<text class="st" x="228" y="261" text-anchor="middle">stdio · JSON-RPC · 10 个工具</text>
+<g filter="url(#sh)"><rect x="432" y="220" width="376" height="58" rx="8" fill="#f0f6ff" stroke="#c9dcff"/></g>
+<text class="t" x="620" y="243" text-anchor="middle" fill="#1d2129" font-weight="600">HTTP Server</text>
+<text class="st" x="620" y="261" text-anchor="middle">8 个端点 · 可选令牌校验</text>
+<g filter="url(#sh)"><rect x="824" y="220" width="376" height="58" rx="8" fill="#f0f6ff" stroke="#c9dcff"/></g>
+<text class="t" x="1012" y="243" text-anchor="middle" fill="#1d2129" font-weight="600">CLI</text>
+<text class="st" x="1012" y="261" text-anchor="middle">12 个命令 · 可脚本化</text>
+<text class="band" x="40" y="314">③　编排层</text>
+<g filter="url(#sh)"><rect x="40" y="324" width="222.4" height="48" rx="8" fill="#f7f4ff" stroke="#ded3f7"/></g>
+<text class="t" x="151.2" y="352" text-anchor="middle" fill="#1d2129" font-weight="600">命令调度</text>
+<g filter="url(#sh)"><rect x="274.4" y="324" width="222.4" height="48" rx="8" fill="#f7f4ff" stroke="#ded3f7"/></g>
+<text class="t" x="385.59999999999997" y="352" text-anchor="middle" fill="#1d2129" font-weight="600">写锁与重试</text>
+<g filter="url(#sh)"><rect x="508.8" y="324" width="222.4" height="48" rx="8" fill="#f7f4ff" stroke="#ded3f7"/></g>
+<text class="t" x="620" y="352" text-anchor="middle" fill="#1d2129" font-weight="600">队列与状态</text>
+<g filter="url(#sh)"><rect x="743.2" y="324" width="222.4" height="48" rx="8" fill="#f7f4ff" stroke="#ded3f7"/></g>
+<text class="t" x="854.4000000000001" y="352" text-anchor="middle" fill="#1d2129" font-weight="600">日志与审计</text>
+<g filter="url(#sh)"><rect x="977.6" y="324" width="222.4" height="48" rx="8" fill="#f7f4ff" stroke="#ded3f7"/></g>
+<text class="t" x="1088.8" y="352" text-anchor="middle" fill="#1d2129" font-weight="600">配置加载</text>
+<text class="band" x="40" y="410">④　核心引擎</text>
+<g filter="url(#sh)"><rect x="40" y="420" width="185" height="60" rx="8" fill="#eefaf3" stroke="#c6e8d5"/></g>
+<text class="t" x="132.5" y="444" text-anchor="middle" fill="#1d2129" font-weight="600">采集器</text>
+<text class="st" x="132.5" y="462" text-anchor="middle">归一化 · 去重 · 分级</text>
+<g filter="url(#sh)"><rect x="235" y="420" width="185" height="60" rx="8" fill="#eefaf3" stroke="#c6e8d5"/></g>
+<text class="t" x="327.5" y="444" text-anchor="middle" fill="#1d2129" font-weight="600">打分路由</text>
+<text class="st" x="327.5" y="462" text-anchor="middle">M / Δ / C · 门禁</text>
+<g filter="url(#sh)"><rect x="430" y="420" width="185" height="60" rx="8" fill="#eefaf3" stroke="#c6e8d5"/></g>
+<text class="t" x="522.5" y="444" text-anchor="middle" fill="#1d2129" font-weight="600">形态识别</text>
+<text class="st" x="522.5" y="462" text-anchor="middle">语言指纹 · 簇投票</text>
+<g filter="url(#sh)"><rect x="625" y="420" width="185" height="60" rx="8" fill="#eefaf3" stroke="#c6e8d5"/></g>
+<text class="t" x="717.5" y="444" text-anchor="middle" fill="#1d2129" font-weight="600">检索</text>
+<text class="st" x="717.5" y="462" text-anchor="middle">分词 · IDF · 加权</text>
+<g filter="url(#sh)"><rect x="820" y="420" width="185" height="60" rx="8" fill="#eefaf3" stroke="#c6e8d5"/></g>
+<text class="t" x="912.5" y="444" text-anchor="middle" fill="#1d2129" font-weight="600">校验</text>
+<text class="st" x="912.5" y="462" text-anchor="middle">引用逐字 · 结构</text>
+<g filter="url(#sh)"><rect x="1015" y="420" width="185" height="60" rx="8" fill="#eefaf3" stroke="#c6e8d5"/></g>
+<text class="t" x="1107.5" y="444" text-anchor="middle" fill="#1d2129" font-weight="600">导出</text>
+<text class="st" x="1107.5" y="462" text-anchor="middle">文档站 HTML</text>
+<text class="band" x="40" y="518">⑤　存储层（文件系统）</text>
+<g filter="url(#sh)"><rect x="40" y="528" width="185" height="52" rx="8" fill="#fffdf2" stroke="#efe2b3"/></g>
+<text class="t" x="132.5" y="548" text-anchor="middle" fill="#1d2129" font-weight="600">corpus.json</text>
+<text class="st" x="132.5" y="566" text-anchor="middle">域与骨架配置</text>
+<g filter="url(#sh)"><rect x="235" y="528" width="185" height="52" rx="8" fill="#fffdf2" stroke="#efe2b3"/></g>
+<text class="t" x="327.5" y="548" text-anchor="middle" fill="#1d2129" font-weight="600">manifest.json</text>
+<text class="st" x="327.5" y="566" text-anchor="middle">素材清单</text>
+<g filter="url(#sh)"><rect x="430" y="528" width="185" height="52" rx="8" fill="#fffdf2" stroke="#efe2b3"/></g>
+<text class="t" x="522.5" y="548" text-anchor="middle" fill="#1d2129" font-weight="600">raw/</text>
+<text class="st" x="522.5" y="566" text-anchor="middle">不可变素材</text>
+<g filter="url(#sh)"><rect x="625" y="528" width="185" height="52" rx="8" fill="#fffdf2" stroke="#efe2b3"/></g>
+<text class="t" x="717.5" y="548" text-anchor="middle" fill="#1d2129" font-weight="600">wiki/</text>
+<text class="st" x="717.5" y="566" text-anchor="middle">编译页面</text>
+<g filter="url(#sh)"><rect x="820" y="528" width="185" height="52" rx="8" fill="#fffdf2" stroke="#efe2b3"/></g>
+<text class="t" x="912.5" y="548" text-anchor="middle" fill="#1d2129" font-weight="600">review/</text>
+<text class="st" x="912.5" y="566" text-anchor="middle">队列与审计</text>
+<g filter="url(#sh)"><rect x="1015" y="528" width="185" height="52" rx="8" fill="#fffdf2" stroke="#efe2b3"/></g>
+<text class="t" x="1107.5" y="548" text-anchor="middle" fill="#1d2129" font-weight="600">.jwiki.lock</text>
+<text class="st" x="1107.5" y="566" text-anchor="middle">写锁</text>
+<text class="band" x="40" y="618">⑥　运行环境</text>
+<g filter="url(#sh)"><rect x="40" y="628" width="281" height="44" rx="8" fill="#f6f8fb" stroke="#d7dbe2"/></g>
+<text class="t" x="180.5" y="654" text-anchor="middle" fill="#1d2129" font-weight="600">Node ≥ 18</text>
+<g filter="url(#sh)"><rect x="333" y="628" width="281" height="44" rx="8" fill="#f6f8fb" stroke="#d7dbe2"/></g>
+<text class="t" x="473.5" y="654" text-anchor="middle" fill="#1d2129" font-weight="600">零第三方依赖</text>
+<g filter="url(#sh)"><rect x="626" y="628" width="281" height="44" rx="8" fill="#f6f8fb" stroke="#d7dbe2"/></g>
+<text class="t" x="766.5" y="654" text-anchor="middle" fill="#1d2129" font-weight="600">单机文件系统</text>
+<g filter="url(#sh)"><rect x="919" y="628" width="281" height="44" rx="8" fill="#f6f8fb" stroke="#d7dbe2"/></g>
+<text class="t" x="1059.5" y="654" text-anchor="middle" fill="#1d2129" font-weight="600">可容器化部署</text>
+<line class="arrowB" x1="620" y1="172" x2="620" y2="220" marker-end="url(#arB)"/>
+<line class="arrowB" x1="620" y1="278" x2="620" y2="324" marker-end="url(#arB)"/>
+<line class="arrowB" x1="620" y1="376" x2="620" y2="420" marker-end="url(#arB)"/>
+<line class="arrowB" x1="620" y1="482" x2="620" y2="528" marker-end="url(#arB)"/>
+<line class="arrow" x1="620" y1="580" x2="620" y2="628" marker-end="url(#ar)"/>
+<text class="st" x="990" y="484">写：采集 / 并入 / 审核（持锁）</text>
+<text class="st" x="990" y="514">读：检索 / 校验 / 导出（不持锁）</text>
+<text class="st" x="40" y="834">层间只依赖下一层；核心引擎不直接访问接入层，保证 CLI / MCP / HTTP 行为一致。</text>
+</svg>

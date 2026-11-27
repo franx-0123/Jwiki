@@ -1,0 +1,72 @@
+{
+  "profile": "general",
+  "domains": [
+    {
+      "key": "产品",
+      "keywords": [
+        "功能",
+        "版本",
+        "参数",
+        "接口"
+      ],
+      "dir": "wiki/产品"
+    },
+    {
+      "key": "流程",
+      "keywords": [
+        "步骤",
+        "审批",
+        "上线",
+        "复盘"
+      ],
+      "dir": "wiki/流程"
+    },
+    {
+      "key": "决策",
+      "keywords": [
+        "为什么",
+        "取舍",
+        "方案",
+        "结论"
+      ],
+      "dir": "wiki/决策"
+    }
+  ],
+  "idPrefix": "S",
+  "disclaimer": "本库内容整理自内部资料，未经第三方核实；涉及对外表述前请自行确认。",
+  "routing": {
+    "dReview": 0.3,
+    "dNew": 0.45,
+    "dReuse": 0.15,
+    "trustDefault": 0.5,
+    "cMin": 0.35,
+    "mFloor": 0.25,
+    "mMerge": 0.35,
+    "minCluster": 3
+  },
+  "privacy": {
+    "thirdParty": "third-party",
+    "public": "public",
+    "personal": "personal",
+    "defaultLevel": "public"
+  },
+  "name": "示例知识库",
+  "idPattern": "S\\d{3}",
+  "manifestFile": "manifest.json",
+  "retrieval": {
+    "outOfScope": [
+      "价格",
+      "股票",
+      "品牌"
+    ],
+    "bm25": {
+      "b": 0.75,
+      "k1": 1.2
+    },
+    "titleBoost": 1.5,
+    "coverageMin": 0,
+    "pageBoost": 1.3,
+    "topN": 30
+  },
+  "version": 1
+}
