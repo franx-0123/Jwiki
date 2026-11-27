@@ -88,7 +88,7 @@ for (const sf of stages) {
     try { execFileSync(process.execPath, [CTL, 'apply', dir, r.id, '--to', dest], { encoding: 'utf8' }); } catch { /* 目标页可能不存在，跳过 */ }
   }
   // 2) 孤立：留原处并打标，不强行搬
-  const movedIds = new Set(move.map((r) => r.id));
+  const movedIds = movedOk;   // 只删真正搬成功的
   const keptLines = lines.filter((l) => { const m = l.match(evRe); return !(m && movedIds.has(m[1])); });
   const remainIds = [...new Set((keptLines.join('\n').match(/[A-Z]\d{3}/g) || []))];
   const fm = st.fm.replace(/^sources:.*$/m, `sources: [${remainIds.map((x) => `"${x}"`).join(', ')}]`);
