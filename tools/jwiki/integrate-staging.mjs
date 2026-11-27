@@ -167,7 +167,7 @@ async function integrateOne(parentName) {
 const targets = opt.all
   ? FILE.filter((f) => path.basename(f, '.md').endsWith('·待整合素材')).map((f) => path.basename(f, '.md').replace(/·待整合素材$/, ''))
   : [pos[0]].filter(Boolean);
-if (!targets.length) { console.error('没有目标页'); process.exit(2); }
+if (!targets.length && !opt['main-page'] && !opt['all-main']) { console.error('没有目标页'); process.exit(2); }
 
 const results = [];
 const queue = [...targets];
@@ -179,7 +179,7 @@ async function worker() {
     process.stderr.write(`\r进度 ${results.length}/${targets.length}`);
   }
 }
-await Promise.all(Array.from({ length: Math.min(JOBS, queue.length) }, () => worker()));
+if (queue.length) await Promise.all(Array.from({ length: Math.min(JOBS, queue.length) }, () => worker()));
 
 const sum = (k) => results.reduce((s, r) => s + (r[k] || 0), 0);
 console.log(JSON.stringify({
@@ -189,3 +189,84 @@ console.log(JSON.stringify({
   失败: results.filter((r) => r.错误 || r.跳过).length,
   明细: results.sort((a, b) => (b.已写入 || 0) - (a.已写入 || 0)),
 }, null, 2));
+
+// ── 主页面模式：把页面自己的「## 证据补充（逐字摘录）」整合成结论（--all-main / --main 页名）
+async function integrateMain(pageName) {
+  const file = FILE.find((f) => path.basename(f, '.md') === pageName);
+  if (!file) return { 页: pageName, 跳过: '页面不存在' };
+  const page = parse(file);
+  const secStart = page.body.indexOf('## 证据补充');
+  if (secStart < 0) return { 页: pageName, 跳过: '无证据补充小节' };
+  const head = page.body.slice(0, secStart);
+  const section = page.body.slice(secStart);
+  const evLines = section.split('\n').filter((l) => evRe.test(l));
+  if (!evLines.length) return { 页: pageName, 跳过: '证据补充里没有可解析行' };
+  const evidence = evLines.map((l) => { const m = l.match(evRe); return { id: m[1], quote: m[2], line: l }; });
+  const picked = evidence.slice(0, TAKE);
+
+  const prompt = [
+    `你在整理知识库页面「${get(page.fm, 'title').replace(/^"|"$/g, '') || pageName}」。`,
+    '把下面证据改写成 3–5 条结论：每条一句话陈述句；每条后紧跟（编号：「原文」），原文必须逐字复制；一条结论只引一段；只保留与页面直接相关的；只输出结论行。',
+    '',
+    '证据：',
+    ...picked.map((x) => `${x.id}：「${x.quote}」`),
+  ].join('\n');
+  let content = '';
+  try {
+    content = await chat([
+      { role: 'system', content: '你是知识库整理助手，只做"把证据改写成结论"，严格遵守引文逐字规则。' },
+      { role: 'user', content: prompt },
+    ]);
+  } catch (e) { return { 页: pageName, 错误: String(e.message || e).slice(0, 60) }; }
+
+  const accepted = [];
+  for (const line of content.split('\n').map((s) => s.trim()).filter(Boolean)) {
+    const m = line.match(/^(?:[-*]\s*)?(.+?)（([A-Z]\d{3})[：:]\s*「([^」]+)」）\s*$/);
+    if (!m) continue;
+    const [, claim, id, quote] = m;
+    if (!norm(rawText(id)).includes(norm(quote))) continue;
+    accepted.push({ claim: claim.trim(), id, quote });
+  }
+  const supported = ENTAIL && accepted.length ? await entail(accepted) : accepted;
+  if (!WRITE || !supported.length) return { 页: pageName, 证据: evidence.length, 投喂: picked.length, 逐字通过: accepted.length, 一致性通过: supported.length };
+
+  const outLines = supported.map((x) => `- ${x.claim}（${x.id}：「${x.quote}」）`);
+  let body = head;
+  if (body.includes('## 证据提炼（来自待整合素材）')) {
+    body = body.replace('## 证据提炼（来自待整合素材）', `## 证据提炼（来自待整合素材）\n\n${outLines.join('\n')}`);
+  } else {
+    body = `${body.replace(/\n+$/, '')}\n\n## 证据提炼（来自待整合素材）\n\n${outLines.join('\n')}\n`;
+  }
+  const used = new Set(supported.map((x) => `${x.id}|${norm(x.quote)}`));
+  const remainSection = section.split('\n').filter((l) => { const m = l.match(evRe); return !(m && used.has(`${m[1]}|${norm(m[2])}`)); }).join('\n');
+  const mergedIds = [...new Set([...(get(page.fm, 'sources').match(/[A-Z]\d{3}/g) || []), ...supported.map((x) => x.id)])];
+  const fm = page.fm.replace(/^sources:.*$/m, `sources: [${mergedIds.map((x) => `"${x}"`).join(', ')}]`)
+    .replace(/^updated:.*$/m, `updated: ${new Date().toISOString().slice(0, 10)}`);
+  fs.writeFileSync(file, `---\n${fm}\n---\n\n${body.replace(/\n+$/, '')}\n\n${remainSection.replace(/\n+$/, '')}\n`, 'utf8');
+  fs.appendFileSync(path.join(dir, 'log.md'), `\n## ${new Date().toISOString().slice(0, 10)} · 主页面整合\n\n- ${pageName} ← ${supported.length} 条\n`, 'utf8');
+  return { 页: pageName, 证据: evidence.length, 投喂: picked.length, 逐字通过: accepted.length, 一致性通过: supported.length, 已写入: supported.length };
+}
+
+if (opt['main-page'] || opt['all-main']) {
+  const mains = opt['all-main']
+    ? FILE.filter((f) => !path.basename(f, '.md').endsWith('·待整合素材'))
+        .filter((f) => fs.readFileSync(f, 'utf8').includes('## 证据补充'))
+        .map((f) => path.basename(f, '.md'))
+    : [String(opt['main-page'])];
+  const q2 = [...mains]; const res2 = [];
+  async function w2() {
+    for (;;) {
+      const t = q2.shift(); if (!t) return;
+      try { res2.push(await integrateMain(t)); } catch (e) { res2.push({ 页: t, 错误: String(e.message || e).slice(0, 60) }); }
+      process.stderr.write(`\r主页面进度 ${res2.length}/${mains.length}`);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(JOBS, q2.length) }, () => w2()));
+  const s2 = (k) => res2.reduce((s, r) => s + (r[k] || 0), 0);
+  console.log(JSON.stringify({
+    模式: WRITE ? '写入（主页面）' : 'dry-run（主页面）',
+    页数: res2.length, 投喂: s2('投喂'), 逐字通过: s2('逐字通过'), 一致性通过: s2('一致性通过'), 已写入: s2('已写入'),
+    明细: res2.sort((a, b) => (b.已写入 || 0) - (a.已写入 || 0)),
+  }, null, 2));
+  process.exit(0);
+}
