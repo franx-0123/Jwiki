@@ -730,12 +730,13 @@ function cmdApply(args) {
     const bodyForQuote = answerMatch ? rawText.slice(answerMatch.index + answerMatch[0].length) : rawText;
     const matTitle = String(mat.title || '').replace(/\s+/g, '');
     const candidateLines = bodyForQuote.split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l && !l.startsWith('#') && !l.startsWith('---') && !/^[-*|>]/.test(l))
+      // 先剥掉列表/编号标记再过滤：短答案常以列表形式出现，不能因标记被整行丢弃
+      .map((l) => l.trim().replace(/^[-*+]\s+/, '').replace(/^\d+[.、)]\s*/, ''))
+      .filter((l) => l && !l.startsWith('#') && !l.startsWith('---') && !/^[|>]/.test(l))
       .filter((l) => !/^(这是|本节|本文|以下|说明)\s*[:：]/.test(l))
       .filter((l) => l.replace(/\s/g, '') !== matTitle)                       // 与标题重复的行
       .filter((l) => !/[「」]/.test(l))                                       // 含嵌套引号会破坏引用解析
-      .filter((l) => l.replace(/\s/g, '').length >= 20);
+      .filter((l) => l.replace(/\s/g, '').length >= 8);
     // 从候选行里挑"最像正文句子"的一条：有句读、有长度、少编号引用
     // 注意：quote 必须逐字保留原文（含 ** 等标记），只对"打分用的副本"做清洗
     const scoredLines = candidateLines.slice(0, 12).map((l) => {
