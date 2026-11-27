@@ -118,13 +118,30 @@ async function integrateOne(parentName) {
     ]);
   } catch (e) { return { 父页: parentName, 错误: String(e.message || e).slice(0, 60) }; }
 
-  const accepted = [], rejected = [];
+  // 词面覆盖率：结论的二元组有多少出现在引文里。低于门限 → 不写正文，转待核清单。
+  const COV_MIN = Number(opt['cov-min'] || 0.5);
+  const coverage = (claim, quote) => {
+    const c = norm(claim).replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
+    const q = norm(quote).replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
+    if (c.length < 5) return 1;
+    let hit = 0;
+    for (let i = 0; i < c.length - 1; i++) if (q.includes(c.slice(i, i + 2))) hit++;
+    return hit / (c.length - 1);
+  };
+
+  const accepted = [], rejected = [], needsReview = [];
   for (const line of content.split('\n').map((s) => s.trim()).filter(Boolean)) {
     const m = line.match(/^(?:[-*]\s*)?(.+?)（([A-Z]\d{3})[：:]\s*「([^」]+)」）\s*$/);
     if (!m) { rejected.push('格式不符'); continue; }
     const [, claim, id, quote] = m;
     if (!norm(rawText(id)).includes(norm(quote))) { rejected.push(`${id} 引文非逐字`); continue; }
-    accepted.push({ claim: claim.trim(), id, quote });
+    const cov = coverage(claim, quote);
+    if (cov < COV_MIN) { needsReview.push({ 父页: parentName, id, claim: claim.trim(), quote, 覆盖率: +cov.toFixed(2) }); continue; }
+    accepted.push({ claim: claim.trim(), id, quote, cov: +cov.toFixed(2) });
+  }
+  if (WRITE && needsReview.length) {
+    fs.appendFileSync(path.join(dir, 'review', '待核结论.jsonl'),
+      needsReview.map((x) => JSON.stringify({ ...x, 原因: '结论词面覆盖率过低', 时间: new Date().toISOString() })).join('\n') + '\n', 'utf8');
   }
 
   // 一致性校验
