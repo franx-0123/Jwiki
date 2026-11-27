@@ -736,3 +736,32 @@ score = 2 × 句子覆盖 + 1 × 所在行覆盖
 | 多跳 / 负样本 / 对抗 | 100% / 100% / 93.8% |
 | 误拒 | 3.2% |
 | 待补素材 | 6 条（`review/内容缺口清单.json`） |
+---
+
+## 20. 第十批（R32–R33）：批量编译作业 + 开源发布
+
+### 20.1 批量编译：跑通了，但撞到容量天花板
+
+| 步骤 | 结果 |
+| --- | --- |
+| `plan --write-queue` | 队列 100 条：auto-merge 45、review 55 |
+| `apply-queue --dry-run` | 将并入 43、跳过 2 |
+| `apply-queue` | **实际只并入 8 条，35 条因目标页达行数上限被跳过** |
+| `verify` | 0 error / 0 warning |
+
+**根因**：目标页已经装不下了——胰岛素抵抗与血糖 275 行、精制碳水与升糖 278 行、热敷 255 行。带预算的批量并入会把素材退回队列，看起来像"没进度"。
+
+**结论**：未编译素材堆积不是"队列没人处理"，而是**页面容量到顶**。继续跑批量没有意义，必须先拆页或压正文（已写进方案 §5.5 的处置表）。
+
+### 20.2 一个需要修的行为
+
+`plan --write-queue` 会**覆盖** `review/queue.json`，本次待审条目从 222 直降到 57（旧的 165 条被覆盖）。应改为"合并 + 按 id 去重"，或写带时间戳的新队列文件。
+
+### 20.3 开源发布
+
+- 仓库：`C:\Users\Administrator\Documents\Jwiki`（45 个文件）
+- 内容：32 个脚本 + 2 份文档 + 架构图 + 示例配置/碎片 + LICENSE/NOTICE/README/.gitignore
+- 许可：**Apache-2.0**（专利授权 + 商用友好）
+- 已确认：未跟踪任何 `raw/`、`wiki/`、`manifest.json`、`corpus.json`、`review/`；无密钥口令
+- 提交：3 个 commit，分支 `main`，远端 `git@github.com:franx-0123/Jwiki.git`
+- 待办：SSH 公钥未在 GitHub 授权，push 被拒（`Permission denied (publickey)`）
