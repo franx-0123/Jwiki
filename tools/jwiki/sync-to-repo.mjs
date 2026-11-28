@@ -15,8 +15,8 @@ if (!fs.existsSync(path.join(REPO, '.git'))) {
 }
 
 // 文档：docs 根目录的 md/html 与 assets
-const docFiles = ['Jwiki-技术方案.md', 'Jwiki-检索环节实施清单.md', '模板对照.html'];
-const docAssets = ['assets/架构-技术.svg', 'assets/架构-业务.svg', 'assets/架构图.html'];
+const docFiles = ['Jwiki-技术方案.md', 'Jwiki-检索环节实施清单.md', 'Jwiki-星云可视化.md', 'nebula-demo.html', '模板对照.html'];
+const docAssets = ['assets/架构-技术.svg', 'assets/架构-业务.svg', 'assets/架构图.html', 'assets/nebula-preview.png'];
 
 // 工具：仓库内已有的 + 明确要发布的（排除 _ 开头的一次性脚本）
 const allowExtra = new Set([
@@ -25,6 +25,7 @@ const allowExtra = new Set([
   'integrate-staging.mjs', 'refile-staging.mjs', 'apply-grayzone.mjs', 'reconcile-queue.mjs',
   'review-batch.mjs', 'stage-evidence.mjs', 'split-page.mjs', 'export-docs.mjs',
   'make-subcorpus.mjs', 'make-full-pack.mjs', 'make-knowledge-pack.mjs', 'privacy-index.mjs',
+  'export-nebula.mjs', 'nebula-template.html',
   'sync-to-repo.mjs',
 ]);
 

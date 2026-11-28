@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>jwiki · 星云检索路径</title>
+<style>
+  :root{
+    --bg:#04060d; --ink:#dfe9f7; --dim:#63809f; --gold:#ffd166;
+    --cyan:#7ee7ff; --blue:#4f8fe0; --line:rgba(120,170,230,.16);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  #c{display:block;position:fixed;inset:0;cursor:grab}
+  #c.drag{cursor:grabbing}
+
+  .topbar{position:fixed;left:22px;top:18px;pointer-events:none}
+  .topbar h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.14em;color:#eaf3ff}
+  .topbar h1 span{color:var(--cyan)}
+  .topbar .sub{margin-top:5px;font-size:11px;color:var(--dim);letter-spacing:.04em}
+  .stats{display:flex;gap:14px;margin-top:12px}
+  .stat{font-variant-numeric:tabular-nums}
+  .stat b{display:block;font-size:17px;font-weight:600;color:#cfe4ff;line-height:1.15}
+  .stat i{font-style:normal;font-size:10px;color:var(--dim);letter-spacing:.08em}
+
+  .panel{position:fixed;right:20px;top:18px;width:290px;padding:14px 15px 12px;
+    border:1px solid rgba(120,170,230,.18);border-radius:12px;
+    background:linear-gradient(160deg,rgba(12,20,34,.86),rgba(6,10,18,.82));
+    backdrop-filter:blur(10px);box-shadow:0 14px 44px rgba(0,0,0,.45)}
+  .panel .ph{font-size:10px;letter-spacing:.2em;color:var(--dim);margin-bottom:8px}
+  .panel .pq{font-size:13.5px;line-height:1.5;color:#e8f3ff;word-break:break-word}
+  .badge{display:inline-block;margin-top:9px;padding:2px 8px;border-radius:999px;font-size:10px;
+    letter-spacing:.08em;border:1px solid rgba(126,231,255,.35);color:var(--cyan)}
+  .badge.no{border-color:rgba(255,209,102,.4);color:var(--gold)}
+  .mlist{margin:11px 0 0;padding:0;list-style:none;max-height:46vh;overflow:auto}
+  .mlist li{display:flex;align-items:center;gap:9px;padding:6px 0;border-top:1px solid rgba(120,170,230,.09)}
+  .mlist .rk{width:14px;font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .mlist .nm{flex:1;font-size:11.5px;color:#c8dcf2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mlist .sc{font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .bar{height:2px;margin-top:4px;border-radius:2px;background:rgba(120,170,230,.14);overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--gold));width:0}
+  .empty{font-size:11.5px;color:var(--dim);margin-top:10px}
+
+  .console{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);width:min(560px,86vw)}
+  .qbox{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:999px;
+    border:1px solid rgba(120,170,230,.22);background:rgba(8,14,24,.82);backdrop-filter:blur(10px)}
+  .qbox svg{flex:none;opacity:.7}
+  .qbox input{flex:1;border:0;background:transparent;color:#e8f3ff;font-size:13.5px;outline:none}
+  .qbox input::placeholder{color:#4f6883}
+  .qbox button{border:0;border-radius:999px;padding:6px 13px;font-size:11.5px;cursor:pointer;
+    color:#03121a;background:linear-gradient(135deg,#7ee7ff,#b8f0ff);font-weight:600}
+  .chips{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-top:11px}
+  .chip{font-size:10.5px;padding:4px 10px;border-radius:999px;cursor:pointer;
+    color:#9fc0dd;border:1px solid rgba(120,170,230,.2);background:rgba(10,18,30,.6);transition:.18s}
+  .chip:hover{color:#eaf7ff;border-color:rgba(126,231,255,.5)}
+
+  .legend{position:fixed;left:22px;bottom:24px;font-size:10.5px;color:var(--dim);line-height:1.9;pointer-events:none}
+  .legend b{font-weight:500}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:middle}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="topbar">
+  <h1>jwiki <span>·</span> 星云检索路径</h1>
+  <div class="sub">知识库调用路线可视化 · 检索时沿边点亮命中链路</div>
+  <div class="stats">
+    <div class="stat"><b id="s-pages">–</b><i>PAGES</i></div>
+    <div class="stat"><b id="s-raws">–</b><i>SOURCES</i></div>
+    <div class="stat"><b id="s-edges">–</b><i>EDGES</i></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="ph">RETRIEVAL TRACE</div>
+  <div class="pq" id="pq">输入一个问题，或点下方示例</div>
+  <div id="badgeWrap"></div>
+  <ol class="mlist" id="plist"></ol>
+  <div class="empty" id="pempty">检索时：查询 → 命中页面 → 页面引用的素材，逐跳点亮。</div>
+</div>
+
+<div class="console">
+  <div class="qbox">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7ee7ff" stroke-width="2">
+      <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
+    </svg>
+    <input id="q" autocomplete="off" placeholder="问点什么，回车播放检索路线…" />
+    <button id="go">检索</button>
+  </div>
+  <div class="chips" id="chips"></div>
+</div>
+
+<div class="legend">
+  <div><span class="dot" style="background:#fff"></span><b>核心</b> 知识库入口</div>
+  <div><span class="dot" style="background:#7ee7ff"></span><b>域</b> 主题分区</div>
+  <div><span class="dot" style="background:#e8f6ff"></span><b>页面</b> 编译产物（可检索单元）</div>
+  <div><span class="dot" style="background:#4f7fb8"></span><b>素材</b> 不可变原文</div>
+  <div><span class="dot" style="background:#ffd166"></span><b>命中</b> 本次检索路径</div>
+</div>
+
+<script type="application/json" id="data">/*__DATA__*/</script>
+<script>
+(() => {
+  const DATA = JSON.parse(document.getElementById('data').textContent);
+  const { W, H } = DATA.meta;
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  // ---------- 数据索引 ----------
+  const nodes = DATA.nodes.map((n) => ({ ...n, hit: 0, glow: 0, hover: 0 }));
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const edges = DATA.edges.map((e) => ({ ...e, hit: 0, glow: 0 }));
+  const outEdges = new Map();
+  const inEdges = new Map();
+  nodes.forEach((n) => { outEdges.set(n.id, []); inEdges.set(n.id, []); });
+  edges.forEach((e, i) => { outEdges.get(e.s)?.push(i); inEdges.get(e.t)?.push(i); });
+  const hub = byId.get('__hub__');
+
+  // ---------- 画布与相机 ----------
+  let dpr = Math.min(2, window.devicePixelRatio || 1);
+  let vw = 0, vh = 0;
+  const cam = { x: W / 2, y: H / 2, s: 1 };
+  let camTarget = { ...cam };
+
+  function resize() {
+    vw = window.innerWidth; vh = window.innerHeight;
+    canvas.width = Math.floor(vw * dpr); canvas.height = Math.floor(vh * dpr);
+    canvas.style.width = vw + 'px'; canvas.style.height = vh + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const fit = Math.min(vw / W, vh / H) * 0.96;
+    cam.s = fit; camTarget.s = fit;
+    cam.x = W / 2; cam.y = H / 2; camTarget.x = W / 2; camTarget.y = H / 2;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- 背景：星云气体（离屏预渲染）+ 星点 ----------
+  const gas = document.createElement('canvas');
+  gas.width = W; gas.height = H;
+  (function paintGas() {
+    const g = gas.getContext('2d');
+    g.fillStyle = '#04060d'; g.fillRect(0, 0, W, H);
+    const blobs = [
+      [W * 0.5, H * 0.5, 520, 'rgba(38,78,140,.30)'],
+      [W * 0.36, H * 0.44, 380, 'rgba(28,110,120,.20)'],
+      [W * 0.66, H * 0.58, 420, 'rgba(64,52,120,.20)'],
+      [W * 0.52, H * 0.72, 330, 'rgba(20,70,110,.18)'],
+      [W * 0.44, H * 0.30, 300, 'rgba(70,40,90,.14)'],
+    ];
+    for (const [x, y, r, c] of blobs) {
+      const rg = g.createRadialGradient(x, y, 0, x, y, r);
+      rg.addColorStop(0, c); rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    }
+  })();
+
+  let srnd = 99173;
+  const srand = () => ((srnd = (srnd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const stars = Array.from({ length: 320 }, () => ({
+    x: srand() * W, y: srand() * H, r: 0.35 + srand() * 1.15,
+    p: srand() * 6.283, sp: 0.4 + srand() * 1.6,
+  }));
+  // 星尘：纯装饰的点云，补足星云质感（不参与检索与交互）
+  const cx0 = W / 2, cy0 = H / 2;
+  const dust = Array.from({ length: 560 }, () => {
+    const a = srand() * Math.PI * 2;
+    const d = Math.sqrt(srand()) * 640;
+    return { x: cx0 + Math.cos(a) * d, y: cy0 + Math.sin(a) * d, r: 0.3 + srand() * 0.95, a: 0.06 + srand() * 0.2 };
+  });
+
+  // ---------- 动画状态 ----------
+  const particles = [];
+  const ripples = [];
+  const timeline = [];
+  let clock = 0, last = 0, playing = false;
+  let hoverId = null;
+
+  function spawn(a, b, color, dur = 0.85, delay = 0) {
+    if (!a || !b) return;
+    particles.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, t: -delay, dur, color });
+  }
+  function ripple(n, color = '#7ee7ff', max = 46) {
+    ripples.push({ x: n.x, y: n.y, r: 2, max, color, a: 1 });
+  }
+  function at(ms, fn) { timeline.push({ at: ms, fn }); }
+
+  function resetHighlights() {
+    nodes.forEach((n) => { n.hit = 0; });
+    edges.forEach((e) => { e.hit = 0; });
+    timeline.length = 0;
+    particles.length = 0;
+    ripples.length = 0;
+    playing = true;
+    clock = 0;
+  }
+
+  // ---------- 检索播放 ----------
+  const panel = {
+    q: document.getElementById('pq'),
+    list: document.getElementById('plist'),
+    empty: document.getElementById('pempty'),
+    badge: document.getElementById('badgeWrap'),
+  };
+
+  function renderResult(q) {
+    panel.q.textContent = q.q;
+    panel.badge.innerHTML = q.sufficient
+      ? `<span class="badge">SUFFICIENT · 命中 ${q.pages.length} 页 / ${q.evidence.length} 条证据</span>`
+      : `<span class="badge no">NO BASIS · 无可靠依据（仍返回最近候选）</span>`;
+    panel.empty.style.display = 'none';
+    panel.list.innerHTML = (q.pages || []).map((p, i) => {
+      const max = Math.max(...q.pages.map((x) => x.score), 1);
+      const pct = Math.max(6, Math.round((p.score / max) * 100));
+      return `<li>
+        <span class="rk">${i + 1}</span>
+        <span class="nm" title="${p.id}">${p.id}</span>
+        <span class="sc">${p.score.toFixed(1)}｜hk ${p.hk}</span>
+        <span class="bar" style="width:54px"><i style="width:${pct}%"></i></span>
+      </li>`;
+    }).join('') || '<li class="empty">没有命中页面</li>';
+  }
+
+  function playQuery(qtext) {
+    const list = DATA.queries || [];
+    let q = list.find((x) => x.q === qtext);
+    if (!q) {
+      // 未预置：按字符重合挑最近的示例
+      let best = null, bs = -1;
+      for (const c of list) {
+        let s = 0;
+        for (const ch of new Set(qtext)) if (c.q.includes(ch)) s++;
+        if (s > bs) { bs = s; best = c; }
+      }
+      if (best && bs >= 2) { q = best; qtext = best.q; }
+    }
+    if (!q) {
+      panel.q.textContent = qtext;
+      panel.badge.innerHTML = '<span class="badge no">DEMO · 该问题未预置检索结果</span>';
+      panel.list.innerHTML = '';
+      panel.empty.style.display = 'block';
+      panel.empty.textContent = '演示版只内置了下方几个真实检索结果；接入 jwiki-server 后可实时查询任意问题。';
+      return;
+    }
+    resetHighlights();
+    renderResult(q);
+    // 命中页面立即点亮（时间轴只负责粒子飞行，避免调度顺序造成最终态缺失）
+    (q.pages || []).forEach((p) => { const n = byId.get('P:' + p.id); if (n) n.hit = 1; });
+
+    at(0, () => { hub.glow = 1; ripple(hub, '#ffffff', 60); });
+
+    (q.pages || []).forEach((p, i) => {
+      const n = byId.get('P:' + p.id);
+      if (!n) return;
+      const t0 = 260 + i * 130;
+      at(t0, () => {
+        n.hit = 1; n.glow = 1;
+        spawn(hub, n, '#7ee7ff', 0.9);
+        ripple(n, '#7ee7ff', 38);
+      });
+      // 页面 → 它引用的素材（取前 26 条，避免一次点亮过密）
+      const outs = (outEdges.get(n.id) || []).filter((ei) => edges[ei].k === 'source').slice(0, 26);
+      outs.forEach((ei, j) => {
+        at(t0 + 380 + j * 26, () => {
+          const e = edges[ei];
+          if (e.hit) return;
+          e.hit = 1;
+          const r = byId.get(e.t);
+          if (r) { r.hit = Math.max(r.hit, 0.72); spawn(n, r, '#4f8fe0', 0.55); }
+        });
+      });
+    });
+
+    (q.evidence || []).forEach((ev, i) => {
+      const r = byId.get('R:' + ev.id);
+      if (!r || r.hit) return;
+      at(900 + i * 45, () => { r.hit = 1; spawn(hub, r, '#ffd166', 0.8); });
+    });
+
+    at(1700, () => { playing = false; });
+    timeline.sort((a, b) => a.at - b.at);
+  }
+
+  // ---------- 绘制 ----------
+  function worldToScreen(x, y) {
+    return {
+      x: (x - cam.x) * cam.s + vw / 2,
+      y: (y - cam.y) * cam.s + vh / 2,
+    };
+  }
+  function screenToWorld(sx, sy) {
+    return { x: (sx - vw / 2) / cam.s + cam.x, y: (sy - vh / 2) / cam.s + cam.y };
+  }
+
+  function draw(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+    last = now;
+    if (playing) clock += dt * 1000;
+    else clock += dt * 1000;   // clock 持续走，避免停止后残留事件永远不执行
+
+    // 时间轴调度
+    while (timeline.length && timeline[0].at <= clock) {
+      const t = timeline.shift();
+      try { t.fn(); } catch {}
+    }
+
+    // 相机缓动
+    cam.x += (camTarget.x - cam.x) * 0.12;
+    cam.y += (camTarget.y - cam.y) * 0.12;
+    cam.s += (camTarget.s - cam.s) * 0.12;
+
+    // 背景
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.drawImage(gas, 0, 0, W, H);
+    for (const s of stars) {
+      const tw = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(now / 900 * s.sp + s.p));
+      ctx.globalAlpha = tw * 0.85;
+      ctx.fillStyle = '#cfe4ff';
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // 世界坐标
+    ctx.save();
+    ctx.translate(vw / 2, vh / 2);
+    ctx.scale(cam.s, cam.s);
+    ctx.translate(-cam.x, -cam.y);
+
+    // 星尘
+    ctx.fillStyle = '#7fb6ff';
+    for (const d0 of dust) {
+      ctx.globalAlpha = d0.a;
+      ctx.beginPath(); ctx.arc(d0.x, d0.y, d0.r, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // 边
+    ctx.lineWidth = 1 / cam.s;
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i];
+      const a = byId.get(e.s), b = byId.get(e.t);
+      if (!a || !b) continue;
+      if (e.k === 'source' && cam.s < 0.62 && !e.hit) continue; // 远景不画细边
+      const alpha = e.hit ? 0.72 : (e.k === 'tree' ? 0.30 : e.k === 'link' ? 0.20 : 0.075);
+      ctx.strokeStyle = e.hit ? 'rgba(255,209,102,' + alpha + ')' : (e.k === 'link' ? 'rgba(126,231,255,' + alpha + ')' : 'rgba(120,170,230,' + alpha + ')');
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+
+    // 节点：普通节点先画，命中节点最后画（金色不被遮挡）
+    const drawNode = (n) => {
+      const glow = n.hit ? 1 : 0;
+      let r = n.r;
+      if (n.t === 'page') r *= 1 + glow * 0.5 + n.hover * 0.25;
+      if (n.t === 'domain') r *= 1 + glow * 0.3;
+      if (n.t === 'hub') r *= 1 + 0.06 * Math.sin(now / 520);
+
+      if (glow > 0) {
+        const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, r * 7.5);
+        g.addColorStop(0, 'rgba(255,209,102,.42)');
+        g.addColorStop(0.35, 'rgba(255,180,80,.16)');
+        g.addColorStop(1, 'rgba(255,160,60,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(n.x, n.y, r * 7.5, 0, 7); ctx.fill();
+      }
+      if (n.t === 'hub') {
+        const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, 90);
+        g.addColorStop(0, 'rgba(200,240,255,.55)');
+        g.addColorStop(0.4, 'rgba(120,200,255,.16)');
+        g.addColorStop(1, 'rgba(80,150,220,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.x, n.y, 90, 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = n.hit ? 1 : (n.t === 'raw' ? 0.62 : 0.92);
+      ctx.fillStyle = n.hit ? '#ffd166' : n.c;
+      ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 7); ctx.fill();
+      ctx.globalAlpha = 1;
+      if (glow > 0) {
+        ctx.strokeStyle = 'rgba(255,209,102,.92)';
+        ctx.lineWidth = 1.5 / cam.s;
+        ctx.beginPath(); ctx.arc(n.x, n.y, r + 3.2 / cam.s, 0, 7); ctx.stroke();
+      }
+    };
+    for (const n of nodes) if (!n.hit) drawNode(n);
+    for (const n of nodes) if (n.hit) drawNode(n);
+    ctx.restore();
+
+    // 粒子（屏幕空间更省事：用世界坐标再变换）
+    for (const p of particles) {
+      p.t += dt / p.dur;
+      if (p.t < 0) continue;
+      if (p.t > 1) continue;
+      const k = 1 - Math.pow(1 - p.t, 3);
+      const x = p.ax + (p.bx - p.ax) * k;
+      const y = p.ay + (p.by - p.ay) * k;
+      const s = worldToScreen(x, y);
+      // 拖尾
+      for (let q = 1; q <= 5; q++) {
+        const kk = Math.max(0, k - q * 0.035);
+        const sx = worldToScreen(p.ax + (p.bx - p.ax) * kk, p.ay + (p.by - p.ay) * kk);
+        ctx.globalAlpha = (1 - q / 6) * 0.5;
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(sx.x, sx.y, Math.max(0.6, 2.6 - q * 0.4), 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 13);
+      g.addColorStop(0, 'rgba(255,255,255,.95)');
+      g.addColorStop(0.3, p.color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(s.x, s.y, 13, 0, 7); ctx.fill();
+    }
+    for (let i = particles.length - 1; i >= 0; i--) if (particles[i].t > 1) particles.splice(i, 1);
+
+    // 涟漪
+    for (const rp of ripples) {
+      rp.r += (rp.max - rp.r) * 0.09;
+      rp.a *= 0.955;
+      const s = worldToScreen(rp.x, rp.y);
+      ctx.strokeStyle = rp.color;
+      ctx.globalAlpha = rp.a * 0.6;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(s.x, s.y, rp.r * cam.s, 0, 7); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    for (let i = ripples.length - 1; i >= 0; i--) if (ripples[i].r > ripples[i].max * 0.96) ripples.splice(i, 1);
+
+    // 标签（屏幕空间，保证恒定字号）
+    ctx.textBaseline = 'middle';
+    for (const n of nodes) {
+      if (n.t === 'raw') continue;
+      const s = worldToScreen(n.x, n.y);
+      const isHot = n.hit > 0 || n.id === hoverId;
+      const showDomain = n.t === 'domain';
+      const showPage = n.t === 'page' && (isHot || cam.s > 1.3 || n.id === hoverId);
+      if (!showDomain && !showPage && n.t !== 'hub') continue;
+      ctx.font = n.t === 'hub' ? '600 13px -apple-system,"PingFang SC",sans-serif'
+        : n.t === 'domain' ? '500 10.5px -apple-system,"PingFang SC",sans-serif'
+        : '400 9.5px -apple-system,"PingFang SC",sans-serif';
+      ctx.fillStyle = n.t === 'hub' ? 'rgba(240,250,255,.95)'
+        : isHot ? 'rgba(255,225,150,.98)'
+        : n.t === 'domain' ? 'rgba(170,210,245,.75)' : 'rgba(150,190,225,.55)';
+      const label = n.label.length > 14 ? n.label.slice(0, 13) + '…' : n.label;
+      ctx.fillText(label, s.x + n.r * cam.s + 6, s.y);
+    }
+    ctx.globalAlpha = 1;
+
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  // ---------- 交互 ----------
+  let drag = null;
+  canvas.addEventListener('mousedown', (e) => {
+    drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
+    canvas.classList.add('drag');
+  });
+  window.addEventListener('mouseup', () => { drag = null; canvas.classList.remove('drag'); });
+  window.addEventListener('mousemove', (e) => {
+    if (drag) {
+      cam.x = drag.cx - (e.clientX - drag.x) / cam.s;
+      cam.y = drag.cy - (e.clientY - drag.y) / cam.s;
+      camTarget.x = cam.x; camTarget.y = cam.y;
+      return;
+    }
+    // hover 命中
+    const w = screenToWorld(e.clientX, e.clientY);
+    let best = null, bd = 1e9;
+    for (const n of nodes) {
+      if (n.t === 'raw' && cam.s < 0.8) continue;
+      const d = Math.hypot(n.x - w.x, n.y - w.y);
+      const rr = n.r + 6 / cam.s;
+      if (d < rr && d < bd) { bd = d; best = n; }
+    }
+    hoverId = best ? best.id : null;
+    nodes.forEach((n) => { n.hover = n.id === hoverId ? 1 : 0; });
+    canvas.style.cursor = best && best.t !== 'raw' ? 'pointer' : 'grab';
+  });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const w = screenToWorld(e.clientX, e.clientY);
+    const k = Math.exp(-e.deltaY * 0.0013);
+    camTarget.s = Math.min(4, Math.max(0.35, camTarget.s * k));
+    // 以光标为中心缩放
+    camTarget.x = w.x - (e.clientX - vw / 2) / camTarget.s;
+    camTarget.y = w.y - (e.clientY - vh / 2) / camTarget.s;
+  }, { passive: false });
+
+  canvas.addEventListener('click', () => {
+    if (!hoverId) return;
+    const n = byId.get(hoverId);
+    if (!n) return;
+    ripple(n, '#7ee7ff', 34);
+    n.glow = 1;
+    // 高亮它的邻接边
+    for (const ei of (outEdges.get(n.id) || [])) edges[ei].hit = Math.max(edges[ei].hit, 0.5);
+    for (const ei of (inEdges.get(n.id) || [])) edges[ei].hit = Math.max(edges[ei].hit, 0.5);
+  });
+
+  // ---------- 查询入口 ----------
+  const input = document.getElementById('q');
+  const go = document.getElementById('go');
+  function submit() {
+    const v = input.value.trim();
+    if (!v) return;
+    playQuery(v);
+  }
+  go.addEventListener('click', submit);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+
+  const chips = document.getElementById('chips');
+  (DATA.queries || []).forEach((q) => {
+    const b = document.createElement('div');
+    b.className = 'chip';
+    b.textContent = q.q;
+    b.onclick = () => { input.value = q.q; playQuery(q.q); };
+    chips.appendChild(b);
+  });
+
+  // ---------- 顶栏数字 ----------
+  document.getElementById('s-pages').textContent = DATA.meta.pages;
+  document.getElementById('s-raws').textContent = DATA.meta.raws;
+  document.getElementById('s-edges').textContent = DATA.meta.edges;
+
+  // 开场：自动播放第一条
+  setTimeout(() => { if (DATA.queries && DATA.queries[0]) playQuery(DATA.queries[0].q); }, 700);
+})();
+</script>
+</body>
+</html>
