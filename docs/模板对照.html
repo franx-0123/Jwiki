@@ -1,0 +1,273 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>demo-docs-corpus</title>
+<style>
+:root{
+  --fg:#1d2129;--sub:#4e5969;--muted:#86909c;--line:#e5e6eb;--bg:#fff;--bg-soft:#f7f8fa;
+  --brand:#1664ff;--brand-soft:#eaf1ff;--warn:#ff7d00;--warn-soft:#fff7e8;--tip:#00b42a;--tip-soft:#e8ffea;
+  --note:#1664ff;--note-soft:#eaf1ff;--imp:#722ed1;--imp-soft:#f5e8ff;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font:14px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--fg);background:var(--bg)}
+header{position:sticky;top:0;z-index:30;height:56px;display:flex;align-items:center;gap:16px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line)}
+header .logo{font-weight:600;font-size:15px;white-space:nowrap}
+header .logo span{color:var(--muted);font-weight:400;font-size:12px;margin-left:6px}
+header .search{margin-left:auto;display:flex;align-items:center;gap:8px}
+header input{width:280px;height:32px;border:1px solid var(--line);border-radius:6px;padding:0 10px;font-size:13px;outline:none}
+header input:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr) 220px;min-height:calc(100vh - 56px);max-width:1500px;margin:0 auto}
+nav{border-right:1px solid var(--line);padding:14px 8px 60px;position:sticky;top:56px;height:calc(100vh - 56px);overflow:auto}
+.navgroup{margin-bottom:6px}
+.navhead{width:100%;display:flex;justify-content:space-between;align-items:center;background:none;border:0;cursor:pointer;
+  font-size:12.5px;color:var(--sub);font-weight:600;padding:6px 10px;border-radius:6px}
+.navhead:hover{background:var(--bg-soft)}
+.navhead .n{color:var(--muted);font-weight:400;font-size:11px}
+.navitems{overflow:hidden}
+.navitem{display:block;padding:5px 10px 5px 18px;color:var(--sub);text-decoration:none;font-size:13px;border-radius:6px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.navitem:hover{background:var(--bg-soft);color:var(--fg)}
+.navitem.active{background:var(--brand-soft);color:var(--brand);font-weight:600}
+main{padding:28px 40px 100px;min-width:0}
+.crumbs{font-size:12.5px;color:var(--muted);margin-bottom:8px}
+.crumbs span.cur{color:var(--sub)}
+.crumbs i{font-style:normal;margin:0 6px;color:var(--line)}
+.pagetitle{font-size:28px;line-height:1.35;margin:0 0 10px}
+.metabar{display:flex;flex-wrap:wrap;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.mi.status-reviewed{color:var(--tip)} .mi.status-draft{color:var(--warn)} .mi.status-stale{color:#f53f3f}
+.kwrow{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.kw{background:var(--bg-soft);color:var(--sub);border-radius:4px;padding:1px 8px;font-size:12px}
+.content h2{font-size:20px;margin:34px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.content h3{font-size:16px;margin:22px 0 8px}
+.content p{margin:10px 0}
+.content ul,.content ol{margin:10px 0 10px 22px;padding:0}
+.content li{margin:6px 0}
+ol.steps{counter-reset:s;list-style:none;margin-left:0!important}
+ol.steps>li{counter-increment:s;position:relative;padding-left:34px;margin:12px 0}
+ol.steps>li:before{content:counter(s);position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;
+  background:var(--brand);color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.table-wrap{overflow:auto;margin:14px 0;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}
+th{background:var(--bg-soft);font-weight:600;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+code{background:var(--bg-soft);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:12.5px;
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+pre.code{background:#f7f8fa;border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto}
+pre.code code{background:none;border:0;padding:0}
+.callout{border-left:3px solid var(--note);background:var(--note-soft);border-radius:6px;padding:12px 16px;margin:16px 0}
+.callout .co-title{font-weight:600;font-size:13px;margin-bottom:4px}
+.callout .co-body{font-size:13.5px;color:var(--sub)}
+.callout.warn{border-color:var(--warn);background:var(--warn-soft)}
+.callout.tip{border-color:var(--tip);background:var(--tip-soft)}
+.callout.imp{border-color:var(--imp);background:var(--imp-soft)}
+blockquote{margin:14px 0;padding:10px 14px;background:var(--bg-soft);border-left:3px solid var(--line);color:var(--sub);border-radius:4px}
+.cite{background:#fff8e6;padding:0 2px;border-radius:3px}
+.badge{display:inline-block;font-size:11px;padding:0 6px;border-radius:3px;margin:0 2px;vertical-align:1px;font-family:ui-monospace,monospace}
+.badge.ext{background:#e8f7ef;color:#0e7a4a}
+.badge.inf{background:#eaf1ff;color:#1664ff}
+.badge.unv{background:#fff7e8;color:#b35900}
+.badge.cft{background:#ffece8;color:#c33}
+a.xlink{color:var(--brand);text-decoration:none;border-bottom:1px dashed var(--brand)}
+a.xlink:hover{border-bottom-style:solid}
+.pager{display:flex;justify-content:space-between;gap:16px;margin-top:56px;padding-top:20px;border-top:1px solid var(--line)}
+.pg{flex:1;max-width:48%;border:1px solid var(--line);border-radius:8px;padding:10px 14px;text-decoration:none;color:var(--fg)}
+.pg:hover{border-color:var(--brand)}
+.pg span{display:block;font-size:12px;color:var(--muted)}
+.pg b{font-size:13.5px}
+.pg.next{text-align:right}
+aside.toc{position:sticky;top:56px;height:calc(100vh - 56px);overflow:auto;padding:28px 16px;border-left:1px solid var(--line)}
+aside.toc .t{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:8px}
+.toclink{display:block;font-size:12.5px;color:var(--sub);text-decoration:none;padding:4px 8px;border-left:2px solid transparent;border-radius:0 4px 4px 0}
+.toclink:hover{color:var(--fg);background:var(--bg-soft)}
+.toclink.active{color:var(--brand);border-left-color:var(--brand);background:var(--brand-soft);font-weight:600}
+.page{display:none;padding-bottom:40px}
+.page.active{display:block}
+@media (max-width:1200px){.layout{grid-template-columns:220px minmax(0,1fr)}aside.toc{display:none}}
+@media (max-width:860px){.layout{grid-template-columns:1fr}nav{display:none}}
+</style></head><body>
+<header>
+  <div class="logo">demo-docs-corpus<span>3 篇文档</span></div>
+  <div class="search"><input id="q" placeholder="搜索标题 / 关键词…"></div>
+</header>
+<div class="layout">
+  <nav><div class="navgroup">
+    <button class="navhead" data-g="操作指南">操作指南<span class="n">1</span></button>
+    <div class="navitems"><a class="navitem" href="#doc-d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97" data-key="腹部热敷：操作指南 腹部热敷：操作指南 热敷 腹部 副交感 血流 平滑肌 温度">腹部热敷：操作指南</a></div>
+  </div>
+<div class="navgroup">
+    <button class="navhead" data-g="决策">决策<span class="n">1</span></button>
+    <div class="navitems"><a class="navitem" href="#doc-d-_E6_B8_A9_E7_83_AD_E5_B9_B2_E9_A2_84_E6_80_8E_E4_B9_88_E9_80_89" data-key="温热干预怎么选 温热干预怎么选：热敷 / 艾灸 / 泡脚 热敷 艾灸 泡脚 温热 选型 副交感">温热干预怎么选</a></div>
+  </div>
+<div class="navgroup">
+    <button class="navhead" data-g="指标解读">指标解读<span class="n">1</span></button>
+    <div class="navitems"><a class="navitem" href="#doc-d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB" data-key="血脂与动脉斑块：指标解读 血脂与动脉斑块：指标解读 血脂 动脉斑块 胆固醇 LDL 他汀 泡沫细胞 LPL">血脂与动脉斑块：指标解读</a></div>
+  </div></nav>
+  <main><article class="page" id="doc-d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97" data-name="腹部热敷：操作指南">
+    <div class="crumbs"><span>操作指南</span><i>/</i><span class="cur">腹部热敷：操作指南</span></div>
+    <h1 class="pagetitle">腹部热敷：操作指南</h1>
+    <div class="metabar">
+      <span class="mi">更新 2026-11-26</span>
+      <span class="mi">intervention</span>
+      <span class="mi">4 处来源</span>
+      <span class="mi">1850 字</span>
+      <span class="mi status-reviewed">reviewed</span>
+    </div>
+    <div class="kwrow"><span class="kw">热敷</span><span class="kw">腹部</span><span class="kw">副交感</span><span class="kw">血流</span><span class="kw">平滑肌</span><span class="kw">温度</span></div>
+    <div class="content"><h1>腹部热敷：操作指南</h1>
+<blockquote>一句话：用外部温热把交感张力压下去、把腹部血流拉起来。适用：日常放松、睡前助眠、经期不适的辅助。更新：2026-11-26</blockquote>
+<h2 id="d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97_3A_E6_A6_82_E8_BF_B0">概述</h2>
+<p>腹部热敷做的事很简单——把热量送进腹腔，皮肤温度上升后局部血管扩张、平滑肌松弛，迷走神经张力相对升高，人会进入副交感优势状态。它不是"治病手段"，是一个可以自己控制强度的物理干预。</p>
+<p>对这套机制还想深究的，看 [交感副交感与迷走神经]；想了解温热对代谢的影响，看 [内脏脂肪与减脂机制]。</p>
+<h2 id="d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97_3A_E5_89_8D_E6_8F_90_E6_9D_A1_E4_BB_B6">前提条件</h2>
+<p><strong>需要准备</strong>：热敷袋（海盐袋/热水袋/电热垫均可）、一层干毛巾（隔在皮肤和热源之间）、计时器。</p>
+<p><strong>以下情况不要做</strong>（先问医生）：</p>
+<ul class="bullets"><li>腹部有未愈合伤口、术后 6 周内</li><li>皮肤感觉障碍（糖尿病周围神经病变、脊髓损伤）</li><li>急腹症（持续剧痛、反跳痛、发热）</li><li>孕期腹部、月经量特别大的头两天</li><li>饭后 1 小时内（影响消化）与饮酒后（感觉迟钝，容易烫伤）</li></ul>
+<h2 id="d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97_3A_E6_93_8D_E4_BD_9C_E6_AD_A5_E9_AA_A4">操作步骤</h2>
+<ol class="steps"><li><strong>加热热源</strong>：海盐袋微波 2–3 分钟；电热垫开到中档。手背贴上去能稳住 3 秒以上再上腹。</li><li><strong>隔布上腹</strong>：毛巾折 2 层铺在腹部，热源放毛巾上，位置以肚脐为中心、覆盖关元与天枢一带（Q717）。</li></ol>
+<p>   - 预期：30 秒内出现温热感，不是灼痛。</p>
+<ol class="steps"><li><strong>计时 15–20 分钟</strong>：设闹钟，不要凭感觉延长。</li></ol>
+<p>   - 预期：5–10 分钟后小腹开始有松沉感，可能微微出汗。</p>
+<ol class="steps"><li><strong>中途查皮肤</strong>：每 5 分钟揭开毛巾看一眼，发红可以继续，出现边界清楚的深红或起泡立即停止。</li><li><strong>结束后保暖 10 分钟</strong>：不要立刻吹风、喝冰水。</li></ol>
+<h2 id="d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97_3A_E5_8F_82_E6_95_B0_E8_AF_B4_E6_98_8E">参数说明</h2>
+<div class="table-wrap"><table><thead><tr><th>参数</th><th>取值范围</th><th>建议默认</th><th>说明</th></tr></thead><tbody><tr><td>温度</td><td>40–50℃</td><td>42℃</td><td>超过 50℃ 烫伤风险明显上升；不要用"能忍"当标准</td></tr><tr><td>时长</td><td>15–20 分钟</td><td>15 分钟</td><td>超过 30 分钟收益不再增加，皮肤负担反而上升</td></tr><tr><td>频次</td><td>每天 1–2 次</td><td>睡前 1 次</td><td>睡前是为了借节律切换的窗口（Q787）</td></tr><tr><td>部位</td><td>腹部（脐周）</td><td>关元、天枢</td><td>背部/腰部属另一套应用，不在本页</td></tr><tr><td>隔层</td><td>2 层干毛巾</td><td>2 层</td><td>湿毛巾导热过快，不用</td></tr></tbody></table></div>
+<h2 id="d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97_3A_E7_BB_93_E6_9E_9C_E9_AA_8C_E8_AF_81">结果验证</h2>
+<p><strong>做对了</strong>：</p>
+<ul class="bullets"><li>小腹松沉、四肢回暖，10–20 分钟内出现困意</li><li>心率略降、呼吸变慢（副交感优势的主观对应）</li><li>次日晨起不觉得口干、心烦</li></ul>
+<p><strong>做过头了</strong>：</p>
+<ul class="bullets"><li>皮肤持续发红超过 1 小时、脱皮、起小水泡</li><li>反而心慌、出汗多、睡不着——多半是时间太晚或温度太高</li><li>连续几天热敷后出现乏力、口干——先停 2–3 天</li></ul>
+<h2 id="d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97_3A_E5_B8_B8_E8_A7_81_E9_97_AE_E9_A2_98">常见问题</h2>
+<div class="table-wrap"><table><thead><tr><th>现象</th><th>可能原因</th><th>处理</th></tr></thead><tbody><tr><td>一敷就出汗、心慌</td><td>温度过高或时长过长，交感反弹</td><td>降到 42℃、缩到 10 分钟</td></tr><tr><td>敷完更精神、睡不着</td><td>时间太晚（22 点后）</td><td>提前到 20–21 点，或改到午后</td></tr><tr><td>局部起红痕久不退</td><td>隔层太薄 / 热源过烫</td><td>加毛巾层数，换低档</td></tr><tr><td>敷了没感觉</td><td>温度不够、位置偏上（在胃区）</td><td>下移到脐周，确认隔层厚度</td></tr><tr><td>经期腹痛加重</td><td>经量大的头两天热敷会加重出血</td><td>这两天停用</td></tr></tbody></table></div>
+<h2 id="d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97_3A_E6_9C_BA_E5_88_B6_E8_AF_B4_E6_98_8E_EF_BC_88_E6_83_B3_E6_B7_B1_E7_A9_B6_E5_86_8D_E7_9C_8B_EF_BC_89">机制说明（想深究再看）</h2>
+<p>温热首先改变的是局部血流：皮肤与皮下温度上升 → 血管扩张 → 腹腔脏器血流增加，平滑肌张力下降。同时温热刺激经脊髓上传，改变自主神经的平衡，让副交感相对占优。凌晨 4–5 点本身就是副交感退场、交感爬坡的转换窗口，此时热敷等于在这个节点上往回拉一把，所以体感特别强（Q787）。</p>
+<p>附带效应：内脏微循环改善后，细胞供氧上升、有氧代谢占比提高，对代谢综合征的低度炎症有辅助作用（Q347）——但这属于长期效应，不是一次热敷能做到的。</p>
+<h2 id="d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97_3A_E4_BA_89_E8_AE_AE_E4_B8_8E_E6_9C_AA_E8_AF_81_E5_AE_9E">争议与未证实</h2>
+<ul class="bullets"><li><code><span class="badge unv">unverified</span></code> 温度区间的上下限在不同素材里说法不一（40–45℃ / 45–55℃），本页取保守值 42℃，超上限需自己权衡。</li><li><code><span class="badge cft">conflict</span></code> 关于"热敷能不能改善代谢"，Q347 给了机制推演但无量化数据；Q346 只描述体感。本页按"体感确定、代谢不确定"处理。</li><li><code><span class="badge unv">unverified</span></code> "排病反应"这类说法属中医经验表述，缺现代机制证据，本页不采用。</li></ul>
+<h2 id="d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97_3A_E7_9B_B8_E5_85_B3_E6_96_87_E6_A1_A3">相关文档</h2>
+<ul class="bullets"><li>[交感副交感与迷走神经] —— 热敷为什么能压低交感（机制底座）</li><li>[内脏脂肪与减脂机制] —— 温热对代谢的间接影响</li><li>[艾灸：操作指南] —— 同样借温热起效，但多了穴位与艾烟两个变量</li></ul>
+<h2 id="d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97_3A_E6_9D_A5_E6_BA_90">来源</h2>
+<ul class="bullets"><li><strong>Q346</strong>（2026-07-11）海盐袋热敷腹部两小时后的体感描述</li><li><strong>Q347</strong>（2026-07-11）热敷对线粒体有氧代谢的影响</li><li><strong>Q717</strong>（2026-10-11）腹部热敷的穴位与位置</li><li><strong>Q787</strong>（2026-11-18）凌晨 4–5 点热敷的节律窗口</li></ul></div>
+    <div class="pager">
+      <span></span>
+      <a class="pg next" href="#doc-d-_E6_B8_A9_E7_83_AD_E5_B9_B2_E9_A2_84_E6_80_8E_E4_B9_88_E9_80_89"><span>下一篇</span><b>温热干预怎么选</b></a>
+    </div>
+  </article>
+<article class="page" id="doc-d-_E6_B8_A9_E7_83_AD_E5_B9_B2_E9_A2_84_E6_80_8E_E4_B9_88_E9_80_89" data-name="温热干预怎么选">
+    <div class="crumbs"><span>决策</span><i>/</i><span class="cur">温热干预怎么选</span></div>
+    <h1 class="pagetitle">温热干预怎么选：热敷 / 艾灸 / 泡脚</h1>
+    <div class="metabar">
+      <span class="mi">更新 2026-11-26</span>
+      <span class="mi">decision</span>
+      <span class="mi">4 处来源</span>
+      <span class="mi">1224 字</span>
+      <span class="mi status-reviewed">reviewed</span>
+    </div>
+    <div class="kwrow"><span class="kw">热敷</span><span class="kw">艾灸</span><span class="kw">泡脚</span><span class="kw">温热</span><span class="kw">选型</span><span class="kw">副交感</span></div>
+    <div class="content"><h1>温热干预怎么选：热敷 / 艾灸 / 泡脚</h1>
+<blockquote>一句话：三者都是"给身体加温"，差别在<strong>加温的部位、强度、以及是否需要穴位与艾烟</strong>。适用：想放松、助眠、缓解局部不适。更新：2026-11-26</blockquote>
+<h2 id="d-_E6_B8_A9_E7_83_AD_E5_B9_B2_E9_A2_84_E6_80_8E_E4_B9_88_E9_80_89_3A_E6_A6_82_E8_BF_B0">概述</h2>
+<p>热敷、艾灸、泡脚常被当成三件事，其实底层是同一件事——外部温热 → 局部血流上升 → 平滑肌松弛 → 副交感相对占优。选哪个，取决于三个问题：<strong>你要热哪里、能不能接受烟、愿意花多少时间</strong>。</p>
+<h2 id="d-_E6_B8_A9_E7_83_AD_E5_B9_B2_E9_A2_84_E6_80_8E_E4_B9_88_E9_80_89_3A_E5_88_A4_E6_96_AD_E6_9D_A1_E4_BB_B6">判断条件</h2>
+<p>按顺序问自己三个问题，第一个"是"就是答案：</p>
+<ol class="steps"><li><strong>你要热的是肚子/腰？</strong> → 热敷</li><li><strong>你怕烫、但有明确想调的穴位（如足三里、涌泉）？</strong> → 艾灸</li><li><strong>你只想睡前放松、不想躺平 20 分钟？</strong> → 泡脚</li></ol>
+<p>都不符合 → 说明你要的可能不是温热干预，先看 [交感副交感与迷走神经] 确认机制是否对得上。</p>
+<h2 id="d-_E6_B8_A9_E7_83_AD_E5_B9_B2_E9_A2_84_E6_80_8E_E4_B9_88_E9_80_89_3A_E9_80_89_E9_A1_B9_E5_AF_B9_E6_AF_94">选项对比</h2>
+<div class="table-wrap"><table><thead><tr><th>维度</th><th>热敷</th><th>艾灸</th><th>泡脚</th></tr></thead><tbody><tr><td>加温部位</td><td>腹部/腰部（局部）</td><td>穴位（点状）</td><td>足部（远端）</td></tr><tr><td>起效速度</td><td>快（5–10 分钟）</td><td>中（10–20 分钟）</td><td>慢（15 分钟后）</td></tr><tr><td>强度可控性</td><td>高（调温/加隔层）</td><td>中（距离与壮数）</td><td>高（水温）</td></tr><tr><td>是否需要穴位知识</td><td>否</td><td><strong>是</strong></td><td>否</td></tr><tr><td>有烟/气味</td><td>无</td><td><strong>有（艾烟）</strong></td><td>无</td></tr><tr><td>时间成本</td><td>15–20 分钟（需躺下）</td><td>20–30 分钟</td><td>15–20 分钟（可坐着）</td></tr><tr><td>烫伤风险</td><td>中（睡着时）</td><td>中高（艾灰掉落）</td><td>低（但糖尿病足慎用）</td></tr><tr><td>典型场景</td><td>睡前助眠、经期不适</td><td>明确想调某组穴位</td><td>日常放松、手脚冰凉</td></tr></tbody></table></div>
+<h2 id="d-_E6_B8_A9_E7_83_AD_E5_B9_B2_E9_A2_84_E6_80_8E_E4_B9_88_E9_80_89_3A_E6_8E_A8_E8_8D_90_E8_B7_AF_E5_BE_84">推荐路径</h2>
+<ul class="bullets"><li><strong>只想睡好</strong>：睡前 1 小时热敷腹部 15 分钟（Q787 的节律窗口就在这个时段）。</li><li><strong>想同时调某个具体问题</strong>（如脾胃、失眠）：艾灸对应穴位组，但要接受 20–30 分钟与艾烟。</li><li><strong>时间碎片化、坐不住</strong>：泡脚，水温 40℃ 左右，15 分钟，饭后 1 小时内别泡。</li><li><strong>两个都要</strong>：先泡脚再热敷腹部，不要同时（同时加温面积太大，容易出汗过多、心慌）。</li></ul>
+<h2 id="d-_E6_B8_A9_E7_83_AD_E5_B9_B2_E9_A2_84_E6_80_8E_E4_B9_88_E9_80_89_3A_E5_8F_8D_E4_BE_8B_E4_B8_8E_E8_BE_B9_E7_95_8C">反例与边界</h2>
+<ul class="bullets"><li><code><span class="badge unv">unverified</span></code> "艾灸比热敷更有效"没有对照证据；两者都靠温热，差别在穴位刺激这个附加变量，而该变量本身缺量化研究。</li><li><strong>不要用"出汗多"当效果好</strong>：出汗多更可能是温度过高或时间过长（Q346 的体感描述是"深部散热代偿性出汗"，不等于疗效）。</li><li><strong>禁忌重合</strong>：皮肤感觉障碍、孕期腹部、急腹症、饭后 1 小时内，三者都要避。</li><li>糖尿病足患者<strong>不要泡脚</strong>（感觉迟钝，烫伤不自知），这一条比"泡脚助眠"重要得多。</li></ul>
+<h2 id="d-_E6_B8_A9_E7_83_AD_E5_B9_B2_E9_A2_84_E6_80_8E_E4_B9_88_E9_80_89_3A_E7_9B_B8_E5_85_B3_E6_96_87_E6_A1_A3">相关文档</h2>
+<ul class="bullets"><li>[腹部热敷：操作指南] —— 选了热敷之后的具体参数与排错</li><li>[艾灸：操作指南] —— 艾灸的穴位、灸量与艾烟处理</li><li>[交感副交感与迷走神经] —— 三者共同的作用机制</li></ul>
+<h2 id="d-_E6_B8_A9_E7_83_AD_E5_B9_B2_E9_A2_84_E6_80_8E_E4_B9_88_E9_80_89_3A_E6_9D_A5_E6_BA_90">来源</h2>
+<ul class="bullets"><li><strong>Q346</strong>（2026-07-11）热敷后的体感与出汗机制</li><li><strong>Q657</strong>（2026-09-26）艾灸与温热的自主神经效应</li><li><strong>Q717</strong>（2026-10-11）腹部热敷的位置与穴位</li><li><strong>Q787</strong>（2026-11-18）睡前热敷的节律窗口</li></ul></div>
+    <div class="pager">
+      <a class="pg prev" href="#doc-d-_E8_85_B9_E9_83_A8_E7_83_AD_E6_95_B7_EF_BC_9A_E6_93_8D_E4_BD_9C_E6_8C_87_E5_8D_97"><span>上一篇</span><b>腹部热敷：操作指南</b></a>
+      <a class="pg next" href="#doc-d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB"><span>下一篇</span><b>血脂与动脉斑块：指标解读</b></a>
+    </div>
+  </article>
+<article class="page" id="doc-d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB" data-name="血脂与动脉斑块：指标解读">
+    <div class="crumbs"><span>指标解读</span><i>/</i><span class="cur">血脂与动脉斑块：指标解读</span></div>
+    <h1 class="pagetitle">血脂与动脉斑块：指标解读</h1>
+    <div class="metabar">
+      <span class="mi">更新 2026-11-26</span>
+      <span class="mi">symptom</span>
+      <span class="mi">3 处来源</span>
+      <span class="mi">1483 字</span>
+      <span class="mi status-reviewed">reviewed</span>
+    </div>
+    <div class="kwrow"><span class="kw">血脂</span><span class="kw">动脉斑块</span><span class="kw">胆固醇</span><span class="kw">LDL</span><span class="kw">他汀</span><span class="kw">泡沫细胞</span><span class="kw">LPL</span></div>
+    <div class="content"><h1>血脂与动脉斑块：指标解读</h1>
+<blockquote>一句话：血脂高不是"吃油多"，而是肝脏合成、外周清除、炎症三条环路叠加；斑块按阶段分三种命运。适用：体检发现血脂异常、超声报告有斑块。更新：2026-11-26</blockquote>
+<h2 id="d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB_3A_E6_A6_82_E8_BF_B0">概述</h2>
+<p>体检单上四项（总胆固醇 TC、甘油三酯 TG、低密度脂蛋白 LDL-C、高密度脂蛋白 HDL-C）只是结果，不是原因。真正决定斑块长不长的，是 LDL 颗粒能否被清除、血管内皮有没有损伤、局部炎症是否持续。</p>
+<h2 id="d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB_3A_E5_8F_82_E8_80_83_E8_8C_83_E5_9B_B4_E4_B8_8E_E5_88_86_E7_BA_A7">参考范围与分级</h2>
+<div class="table-wrap"><table><thead><tr><th>指标</th><th>理想</th><th>临界</th><th>需要就医评估</th><th>说明</th></tr></thead><tbody><tr><td>LDL-C</td><td>&lt; 2.6 mmol/L</td><td>2.6–3.3</td><td>≥ 3.4</td><td>斑块进展的主因</td></tr><tr><td>TG</td><td>&lt; 1.7 mmol/L</td><td>1.7–2.2</td><td>≥ 2.3</td><td>与饮酒、果糖、胰岛素抵抗强相关</td></tr><tr><td>HDL-C</td><td>≥ 1.3 mmol/L</td><td>1.0–1.3</td><td>&lt; 1.0</td><td>低比高更值得关注</td></tr><tr><td>斑块（超声）</td><td>无</td><td>内膜增厚</td><td>有斑块/狭窄</td><td>按"软斑块/混合/钙化"分层</td></tr></tbody></table></div>
+<h2 id="d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB_3A_E4_B8_BA_E4_BB_80_E4_B9_88_E4_BC_9A_E5_BC_82_E5_B8_B8">为什么会异常</h2>
+<p>三条环路叠在一起（Q363）：</p>
+<ol class="steps"><li><strong>肝脏合成亢进</strong>：精制碳水与果糖促进肝脏从头合成甘油三酯，VLDL 输出增加。</li><li><strong>外周清除通道关闭</strong>：LDL 受体活性受胰岛素抵抗下调，血里 LDL 颗粒清不走。</li><li><strong>低度炎症助推</strong>：内皮受损处 LDL 被氧化，巨噬细胞吞噬成泡沫细胞，斑块开始堆积。</li></ol>
+<h2 id="d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB_3A_E6_80_8E_E4_B9_88_E5_A4_84_E7_90_86">怎么处理</h2>
+<p><strong>斑块按阶段分三种命运</strong>（这是最值得记住的一条）：</p>
+<div class="table-wrap"><table><thead><tr><th>阶段</th><th>成分</th><th>能做什么</th></tr></thead><tbody><tr><td>早期内皮裂隙</td><td>尚无脂质沉积</td><td>可完全修复：控压、控糖、戒烟、有氧</td></tr><tr><td>泡沫细胞 / 软斑块</td><td>脂质核心、纤维帽薄</td><td>可缩小逆转：LDL 大幅下降 + 抗炎</td></tr><tr><td>钙化斑块</td><td>钙盐沉积</td><td>只能稳定不能消除：目标是"不破裂"</td></tr></tbody></table></div>
+<p><strong>生活方式侧</strong>（原文给过量化目标的部分）：</p>
+<ul class="bullets"><li>精制碳水与含糖饮料：先砍这两个，TG 下降最快</li><li>每周 150 分钟中等强度有氧：抬 HDL、降 TG</li><li>可溶性纤维（燕麦、豆类）每日 5–10 g：结合胆汁酸，间接降 LDL</li><li>减少酒精：TG 对酒精极敏感</li></ul>
+<h2 id="d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB_3A_E4_BB_80_E4_B9_88_E6_97_B6_E5_80_99_E5_BF_85_E9_A1_BB_E5_B0_B1_E5_8C_BB">什么时候必须就医</h2>
+<ul class="bullets"><li>LDL-C ≥ 4.9 mmol/L，或 40 岁以下即出现斑块</li><li>已确诊冠心病/脑梗/糖尿病 + 斑块</li><li>超声提示"溃疡性斑块""狭窄 ≥ 50%"</li><li>正在服药需要调量（他汀、依折麦布、PCSK9 抑制剂）</li></ul>
+<p><strong>药物部分本页不写剂量与目标值</strong>——那必须由医生按你的整体风险定。</p>
+<h2 id="d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB_3A_E5_B8_B8_E8_A7_81_E9_97_AE_E9_A2_98">常见问题</h2>
+<div class="table-wrap"><table><thead><tr><th>现象</th><th>可能原因</th><th>处理</th></tr></thead><tbody><tr><td>吃素后 LDL 还高</td><td>内源性合成占大头，且碳水摄入可能上升</td><td>查 TG 与空腹血糖，别只盯油</td></tr><tr><td>斑块"消失"了</td><td>多为超声分辨率或测量位置差异</td><td>同一医院同一设备复查</td></tr><tr><td>他汀吃了肌肉酸痛</td><td>药物相关肌病，需评估 CK</td><td>立即反馈医生，不要自行停</td></tr><tr><td>血脂正常但有斑块</td><td>斑块是历史累积，反映过去十年的暴露</td><td>看 LDL 长期均值而非单次值</td></tr></tbody></table></div>
+<h2 id="d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB_3A_E4_BA_89_E8_AE_AE_E4_B8_8E_E6_9C_AA_E8_AF_81_E5_AE_9E">争议与未证实</h2>
+<ul class="bullets"><li><code><span class="badge cft">conflict</span></code> 饮食对血脂的贡献度：Q480 主张"碳水影响大于脂肪"，Q483 强调"总热量优先"。两说并存，本页按"先控碳水与总热量，再看脂肪类型"处理。</li><li><code><span class="badge unv">unverified</span></code> 各家指南的 LDL 目标值不一致（1.4 / 1.8 / 2.6），取决于风险分层；本页不给单一目标值。</li></ul>
+<h2 id="d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB_3A_E7_9B_B8_E5_85_B3_E6_96_87_E6_A1_A3">相关文档</h2>
+<ul class="bullets"><li>[胰岛素抵抗与血糖] —— LDL 清除通道关闭的上游</li><li>[低度炎症与NF-κB] —— 斑块形成里的炎症环</li><li>[精制碳水与升糖] —— 肝脏合成亢进的推手</li></ul>
+<h2 id="d-_E8_A1_80_E8_84_82_E4_B8_8E_E5_8A_A8_E8_84_89_E6_96_91_E5_9D_97_EF_BC_9A_E6_8C_87_E6_A0_87_E8_A7_A3_E8_AF_BB_3A_E6_9D_A5_E6_BA_90">来源</h2>
+<ul class="bullets"><li><strong>Q363</strong>（2026-07-02）血脂高的三条环路与斑块可逆性分级</li><li><strong>Q480</strong>（2026-09-15）碳水与脂肪对血脂的相对影响</li><li><strong>Q483</strong>（2026-09-18）总热量与脂肪类型的关系</li></ul></div>
+    <div class="pager">
+      <a class="pg prev" href="#doc-d-_E6_B8_A9_E7_83_AD_E5_B9_B2_E9_A2_84_E6_80_8E_E4_B9_88_E9_80_89"><span>上一篇</span><b>温热干预怎么选</b></a>
+      <span></span>
+    </div>
+  </article></main>
+  <aside class="toc"><div class="t">本页目录</div><div id="tocbox"></div></aside>
+</div>
+<script>
+const pages=[...document.querySelectorAll('.page')];
+const navitems=[...document.querySelectorAll('.navitem')];
+let tocData={};
+function show(name){
+
+  pages.forEach(p=>p.classList.toggle('active', p.dataset.name===name));
+  navitems.forEach(a=>a.classList.toggle('active', a.dataset.key.split(' ')[0]===name));
+  const cur=pages.find(p=>p.dataset.name===name);
+  if(cur){
+    const hs=[...cur.querySelectorAll('h2')];
+    document.getElementById('tocbox').innerHTML=hs.map((h,i)=>'<a class="toclink'+(i===0?' active':'')+'" href="#'+h.id+'">'+h.textContent+'</a>').join('');
+    window.scrollTo({top:0});
+  }
+  location.hash='doc-'+hash(name);
+}
+function hash(s){return encodeURIComponent(s).replace(/%/g,'_')}
+navitems.forEach(a=>a.addEventListener('click',e=>{e.preventDefault();show(a.dataset.key.split(' ')[0])}));
+document.querySelectorAll('.xlink').forEach(a=>a.addEventListener('click',e=>{
+  e.preventDefault();const t=a.dataset.target;
+  if(pages.some(p=>p.dataset.name===t))show(t);else location.hash='#doc-'+hash(t);
+}));
+document.querySelectorAll('.navhead').forEach(b=>b.addEventListener('click',()=>{
+  const box=b.nextElementSibling;box.style.display=box.style.display==='none'?'':'none';
+}));
+document.getElementById('q').addEventListener('input',e=>{
+  const v=e.target.value.trim().toLowerCase();
+  navitems.forEach(a=>{a.style.display=(!v||a.dataset.key.toLowerCase().includes(v))?'':'none'});
+  document.querySelectorAll('.navgroup').forEach(g=>{
+    const any=[...g.querySelectorAll('.navitem')].some(a=>a.style.display!=='none');
+    g.style.display=any?'':'none';
+  });
+});
+const m=location.hash.match(/^#doc-(.+)$/);
+show(m? (pages.find(p=>'doc-'+hash(p.dataset.name)===location.hash)?.dataset.name || pages[0].dataset.name) : pages[0].dataset.name);
+document.addEventListener('scroll',()=>{
+  const cur=pages.find(p=>p.classList.contains('active'));if(!cur)return;
+  const links=[...document.querySelectorAll('.toclink')];
+  const hs=[...cur.querySelectorAll('h2')];
+  let idx=0;hs.forEach((h,i)=>{if(h.getBoundingClientRect().top<120)idx=i});
+  links.forEach((l,i)=>l.classList.toggle('active',i===idx));
+},{passive:true});
+</script></body></html>

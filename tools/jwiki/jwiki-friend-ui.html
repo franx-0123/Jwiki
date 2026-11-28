@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>五行大义 · 知识库</title>
+<style>
+  :root{--bg:#f7f8fa;--card:#fff;--line:#e5e6eb;--text:#1d2129;--sub:#86909c;--pri:#165dff;--ok:#00b42a;--warn:#ff7d00}
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+  header{background:var(--card);border-bottom:1px solid var(--line);padding:14px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  header h1{font-size:17px;margin:0}
+  header .stat{color:var(--sub);font-size:13px}
+  nav{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+  nav button{border:1px solid var(--line);background:#fff;padding:7px 14px;border-radius:8px;cursor:pointer;font-size:14px}
+  nav button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+  main{max-width:1000px;margin:20px auto;padding:0 16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+  textarea{width:100%;min-height:420px;border:1px solid var(--line);border-radius:8px;padding:12px;font:14px/1.7 ui-monospace,Consolas,monospace;resize:vertical}
+  input[type=text],select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:15px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row>*{flex:1;min-width:200px}
+  button.act{background:var(--pri);color:#fff;border:none;padding:10px 18px;border-radius:8px;cursor:pointer;font-size:15px}
+  button.ghost{background:#fff;border:1px solid var(--line);padding:10px 18px;border-radius:8px;cursor:pointer}
+  .hint{color:var(--sub);font-size:13px}
+  .hit{border-bottom:1px dashed var(--line);padding:10px 0}
+  .hit b{color:var(--pri)}
+  .quote{color:#4e5969;background:#f2f3f5;border-left:3px solid var(--line);padding:6px 10px;border-radius:0 6px 6px 0;margin:6px 0;font-size:14px}
+  .msg{padding:8px 12px;border-radius:8px;margin-top:10px;font-size:14px}
+  .msg.ok{background:#e8ffea;color:#00520f}
+  .msg.err{background:#ffece8;color:#a8071a}
+  .list{max-height:340px;overflow:auto}
+  .list div{padding:6px 8px;border-radius:6px;cursor:pointer}
+  .list div:hover{background:#f2f3f5}
+</style>
+</head>
+<body>
+<header>
+  <h1>五行大义 · 知识库</h1>
+  <span class="stat" id="stat">加载中…</span>
+  <nav>
+    <button data-tab="ask" class="on">查一查</button>
+    <button data-tab="browse">翻页面</button>
+    <button data-tab="edit">改页面</button>
+    <button data-tab="add">加素材</button>
+    <button data-tab="export">回传给我</button>
+  </nav>
+</header>
+<main>
+  <section id="tab-ask">
+    <div class="card">
+      <div class="row">
+        <input type="text" id="q" placeholder="输入问题，例如：热敷肚子为什么会舒服？">
+        <button class="act" style="flex:0 0 110px" onclick="ask()">搜索</button>
+      </div>
+      <p class="hint">只显示知识库里有的内容；没找到会说"没有依据"，不会编。</p>
+      <div id="askOut"></div>
+    </div>
+  </section>
+
+  <section id="tab-browse" hidden>
+    <div class="card">
+      <div class="row">
+        <select id="pageSel" onchange="openPage(this.value)"></select>
+      </div>
+      <div id="pageView" style="margin-top:14px"></div>
+    </div>
+  </section>
+
+  <section id="tab-edit" hidden>
+    <div class="card">
+      <div class="row">
+        <select id="editSel" onchange="loadEdit(this.value)"></select>
+      </div>
+      <p class="hint">直接改文字，点保存。保存后系统会自动检查引用是否还对得上。</p>
+      <textarea id="editBox" placeholder="先在上面选一个页面"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="act" style="flex:0 0 130px" onclick="saveEdit()">保存</button>
+      </div>
+      <div id="editMsg"></div>
+    </div>
+  </section>
+
+  <section id="tab-add" hidden>
+    <div class="card">
+      <div class="row">
+        <input type="text" id="addTitle" placeholder="标题，例如：热敷后腰的感受">
+      </div>
+      <p class="hint" style="margin:8px 0">把新的内容粘贴进来（一段话就行）：</p>
+      <textarea id="addText" placeholder="粘贴你的新内容…"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="act" style="flex:0 0 150px" onclick="addMaterial()">存进知识库</button>
+      </div>
+      <div id="addMsg"></div>
+    </div>
+  </section>
+
+  <section id="tab-export" hidden>
+    <div class="card">
+      <p>把你在本机做的所有修改打包，发回给库的主人。</p>
+      <button class="act" onclick="doExport()">生成回传包</button>
+      <div id="exportMsg"></div>
+      <p class="hint" style="margin-top:14px">包里包含：页面、素材原文、以及一份"改了什么"的记录。</p>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach((x) => x.classList.remove('on'));
+  b.classList.add('on');
+  document.querySelectorAll('main section').forEach((s) => s.hidden = true);
+  $('#tab-' + b.dataset.tab).hidden = false;
+  if (b.dataset.tab === 'browse') openPage($('#pageSel').value);
+});
+
+async function loadStatus() {
+  try {
+    const r = await fetch('/api/status').then((x) => x.json());
+    const parts = [`素材 ${r.raw ?? '-'} 条`, `页面 ${r.wikiPages ?? '-'} 篇`];
+    if (r.citedRaw != null) parts.push(`已引用 ${r.citedRaw}`);
+    $('#stat').textContent = parts.join(' · ');
+  } catch { $('#stat').textContent = '状态读取失败'; }
+}
+async function loadPages() {
+  const { pages } = await fetch('/api/pages').then((x) => x.json());
+  const opts = pages.map((p) => `<option value="${esc(p.name)}">${esc(p.dir)} / ${esc(p.name)}</option>`).join('');
+  $('#pageSel').innerHTML = opts; $('#editSel').innerHTML = opts;
+  return pages;
+}
+async function ask() {
+  const q = $('#q').value.trim();
+  if (!q) return;
+  $('#askOut').innerHTML = '<p class="hint">搜索中…</p>';
+  try {
+    const r = await fetch('/api/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, k: 6 }) }).then((x) => x.json());
+    const hits = r.hits || [];
+    if (!hits.length) { $('#askOut').innerHTML = '<div class="msg err">知识库里没有找到依据。可以换个说法，或先去「加素材」补充。</div>'; return; }
+    $('#askOut').innerHTML = hits.map((h) => {
+      const quotes = (h.quotes || []).map((x) => `<div class="quote">${esc(x)}</div>`).join('');
+      return `<div class="hit"><b>${esc(h.title || h.id)}</b> <span class="hint">（${esc(h.id || '')}）</span>${quotes}</div>`;
+    }).join('');
+  } catch (e) { $('#askOut').innerHTML = `<div class="msg err">出错：${esc(e.message)}</div>`; }
+}
+async function openPage(name) {
+  if (!name) return;
+  const r = await fetch('/api/page?name=' + encodeURIComponent(name)).then((x) => x.json());
+  $('#pageView').innerHTML = `<pre style="white-space:pre-wrap;font:14px/1.75 inherit">${esc(r.content || r.error || '')}</pre>`;
+}
+async function loadEdit(name) {
+  if (!name) return;
+  const r = await fetch('/api/page?name=' + encodeURIComponent(name)).then((x) => x.json());
+  $('#editBox').value = r.content || '';
+}
+async function saveEdit() {
+  const name = $('#editSel').value;
+  const content = $('#editBox').value;
+  $('#editMsg').innerHTML = '<p class="hint">保存中…</p>';
+  const r = await fetch('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, content }) }).then((x) => x.json());
+  if (r.ok) {
+    const e = r.校验?.errors || 0;
+    $('#editMsg').innerHTML = e
+      ? `<div class="msg err">已保存，但有 ${e} 处引用对不上：${esc(r.提示 || '')}</div>`
+      : '<div class="msg ok">已保存，检查通过。</div>';
+  } else {
+    $('#editMsg').innerHTML = `<div class="msg err">保存失败：${esc(r.error || '')}</div>`;
+  }
+}
+async function addMaterial() {
+  const title = $('#addTitle').value.trim();
+  const text = $('#addText').value.trim();
+  if (!text) return;
+  $('#addMsg').innerHTML = '<p class="hint">保存中…</p>';
+  const r = await fetch('/api/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, text }) }).then((x) => x.json());
+  $('#addMsg').innerHTML = r.error
+    ? `<div class="msg err">失败：${esc(r.error)}</div>`
+    : `<div class="msg ok">已存进知识库（编号 ${esc(r.id || r.q || '')}）。可以继续加，或去「查一查」试试。</div>`;
+  $('#addText').value = ''; $('#addTitle').value = '';
+  loadStatus();
+}
+async function doExport() {
+  $('#exportMsg').innerHTML = '<p class="hint">打包中…</p>';
+  const r = await fetch('/api/export').then((x) => x.json());
+  $('#exportMsg').innerHTML = r.ok
+    ? `<div class="msg ok">已生成：<br><code>${esc(r.文件)}</code><br>把这个文件发给库的主人即可。</div>`
+    : `<div class="msg err">打包失败：${esc(r.error || '')}</div>`;
+}
+loadStatus(); loadPages();
+$('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') ask(); });
+</script>
+</body>
+</html>
