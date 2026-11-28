@@ -1732,7 +1732,8 @@ MRR      = mean(1 / rank)，未命中按 0 计入
 缓存键 = sha256( manifest 内容 + 全部 raw/wiki 文件的 大小+修改时间 )
 缓存值 = { pages[], rawDocs[]（含 keywords/aliases/privacy/body）, rawToPages{} }
 存储   = review/.检索索引-<键前16位>.bin（v8.serialize 二进制，比 JSON 快数倍）
-失效   = 任一文件改动 → 指纹变 → 旧缓存自然不再命中；保留最近若干份
+失效   = 任一文件改动 → 指纹变 → 旧缓存不再命中；写入后只保留最近 N 份（默认 2，`--cache-keep` 可调）
+        ——不做这一步，缓存会无上限堆积（实测可到 13 份 / 40 MB）
 ```
 
 **实测（同一台机器，12 条查询）**

@@ -903,6 +903,21 @@ function indexKey(cfg) {
   return h.digest('hex').slice(0, 16);
 }
 
+// 缓存清理：指纹随文件变化，每次改动都会生成新缓存；不清理会无限堆积（实测可到 13 份 / 40 MB）。
+// 只保留最近 keep 份（默认 2），刚写入的那份按名字豁免。
+function pruneIndexCache(root, keepName, keep = 2) {
+  const dir = path.join(root, 'review');
+  let names;
+  try { names = fs.readdirSync(dir).filter((n) => n.startsWith('.检索索引-') && n.endsWith('.bin')); } catch { return; }
+  if (names.length <= keep) return;
+  const mtime = (n) => { try { return fs.statSync(path.join(dir, n)).mtimeMs; } catch { return 0; } };
+  names.sort((a, b) => mtime(b) - mtime(a));
+  for (const n of names.slice(keep)) {
+    if (n === keepName) continue;
+    try { fs.rmSync(path.join(dir, n), { force: true }); } catch { /* 并发删除时忽略 */ }
+  }
+}
+
 let PREBUILT_INDEX = null;   // serve 模式：索引只建一次，之后每次查询复用
 function buildIndex(cfg) {
   const pages = [];
@@ -973,7 +988,11 @@ function cmdQuery(args) {
   }
   if (!built) {
     built = buildIndex(cfg);
-    try { fs.mkdirSync(path.dirname(cachePath), { recursive: true }); fs.writeFileSync(cachePath, v8.serialize(built)); } catch {}
+    try {
+      fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+      fs.writeFileSync(cachePath, v8.serialize(built));
+      pruneIndexCache(cfg.root, path.basename(cachePath), Number(opt['cache-keep'] || 2));
+    } catch {}
   }
   const pages = built.pages;
   const T0 = Date.now(); const mark = (k) => { if (opt.timing) process.stderr.write(`[timing] ${k}: ${Date.now() - T0}ms` + String.fromCharCode(10)); };
