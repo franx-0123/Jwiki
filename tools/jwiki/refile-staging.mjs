@@ -34,6 +34,8 @@ const parse = (file) => {
   return { fm, body: t.replace(/^---\n[\s\S]*?\n---\n?/, ''), file };
 };
 const evRe = /^-\s+\*\*([A-Z]\d{3})\*\*｜.*｜「(.+)」\s*$/;
+// 归一化：把任意层级的暂存页名剥回主页面名，防止再拼出 X·待整合素材·待整合素材
+const MAIN = (n) => String(n || '').replace(/(·待整合素材)+$/, '');
 
 const stages = walk(path.join(dir, 'wiki'))
   .filter((f) => path.basename(f, '.md').endsWith('·待整合素材'))
@@ -48,14 +50,14 @@ const classify = (id) => {
   try { r = JSON.parse(execFileSync(process.execPath, [CTL, 'classify', dir, id], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })); } catch { r = null; }
   // 暂存页本身也可能被 match 到，统一去掉后缀再比较
   const raw = r?.match?.page || null;
-  const v = { page: raw ? raw.replace(/·待整合素材$/, '') : null, score: r?.match?.score || 0 };
+  const v = { page: raw ? MAIN(raw) : null, score: r?.match?.score || 0 };
   clsCache.set(id, v);
   return v;
 };
 
 const report = [];
 for (const sf of stages) {
-  const parentName = path.basename(sf, '.md').replace(/·待整合素材$/, '');
+  const parentName = MAIN(path.basename(sf, '.md'));
   const st = parse(sf);
   const lines = st.body.split('\n');
   const rows = [];
@@ -82,13 +84,17 @@ for (const sf of stages) {
 
   if (!WRITE) continue;
 
-  // 1) 归位：并入真正的父页暂存页（没有就新建）
+  // 1) 归位：并入真正的父页暂存页（目标名统一剥到主页面，避免再套一层）
+  const movedIds = new Set();
   for (const r of move) {
-    const dest = `${r.best}·待整合素材`;
-    try { execFileSync(process.execPath, [CTL, 'apply', dir, r.id, '--to', dest], { encoding: 'utf8' }); } catch { /* 目标页可能不存在，跳过 */ }
+    const dest = `${MAIN(r.best)}·待整合素材`;
+    if (dest === `${parentName}·待整合素材`) continue;   // 同一页，无需搬
+    try {
+      execFileSync(process.execPath, [CTL, 'apply', dir, r.id, '--to', dest], { encoding: 'utf8' });
+      movedIds.add(r.id);
+    } catch { /* 目标页可能不存在，跳过 */ }
   }
   // 2) 孤立：留原处并打标，不强行搬
-  const movedIds = movedOk;   // 只删真正搬成功的
   const keptLines = lines.filter((l) => { const m = l.match(evRe); return !(m && movedIds.has(m[1])); });
   const remainIds = [...new Set((keptLines.join('\n').match(/[A-Z]\d{3}/g) || []))];
   const fm = st.fm.replace(/^sources:.*$/m, `sources: [${remainIds.map((x) => `"${x}"`).join(', ')}]`);

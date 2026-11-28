@@ -7,6 +7,8 @@ import path from 'node:path';
 const [, , dir, ...rest] = process.argv;
 if (!dir) { console.error('用法: node apply-grayzone.mjs <corpus> [--dry-run]'); process.exit(2); }
 const DRY = rest.includes('--dry-run');
+// 归一化：目标页名若是暂存页，剥回主页面，避免拼出套娃暂存页
+const MAIN = (n) => String(n || '').replace(/(·待整合素材)+$/, '');
 
 function walk(d, out = []) {
   if (!fs.existsSync(d)) return out;
@@ -75,7 +77,7 @@ for (const d of decisions) {
     if (!DRY) {
       const { execFileSync } = await import('node:child_process');
       try {
-        execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname.slice(1)), 'jwiki.mjs'), 'apply', dir, d.素材, '--to', `${target}·待整合素材`], { encoding: 'utf8' });
+        execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname.slice(1)), 'jwiki.mjs'), 'apply', dir, d.素材, '--to', `${MAIN(target)}·待整合素材`], { encoding: 'utf8' });
         const t = fs.readFileSync(stageFile, 'utf8');
         const kept = t.split('\n').filter((l) => !(new RegExp(`^-\\s+\\*\\*${d.素材}\\*\\*`).test(l)));
         fs.writeFileSync(stageFile, kept.join('\n').replace(/\n+$/, '') + '\n', 'utf8');
