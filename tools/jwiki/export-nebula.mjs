@@ -9,6 +9,11 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CTL = path.join(HERE, 'jwiki.mjs');
 const [, , dir, ...rest] = process.argv;
 if (!dir) { console.error('用法: node export-nebula.mjs <corpus> [--queries "a|b"] [--out f.html]'); process.exit(2); }
+// 库名从 corpus.json 取，避免把某个项目名硬编码进通用工具
+const KB_NAME = (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(dir, 'corpus.json'), 'utf8')).name || path.basename(dir); }
+  catch { return path.basename(dir); }
+})();
 const opt = {};
 for (let i = 0; i < rest.length; i++) if (rest[i].startsWith('--')) opt[rest[i].slice(2)] = rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[++i] : true;
 const OUT = opt.out || path.join(dir, '..', 'nebula-demo.html');
@@ -60,7 +65,7 @@ const nodes = [], edges = [];
 const domains = [...new Set(pages.map((p) => p.topics[0] || p.dir))];
 const DOM_COLORS = ['#5eead4', '#7dd3fc', '#c4b5fd', '#fda4af', '#fcd34d', '#86efac', '#f0abfc', '#93c5fd'];
 
-nodes.push({ id: '__hub__', t: 'hub', label: '五行大义 · jwiki', x: cx, y: cy, r: 15, c: '#ffffff' });
+nodes.push({ id: '__hub__', t: 'hub', label: `${KB_NAME} · jwiki`, x: cx, y: cy, r: 15, c: '#ffffff' });
 
 // 域扇区按"页面数"加权分配，避免小域占满大扇区、大域挤成一点
 const byDomain = new Map();

@@ -5,6 +5,11 @@ import path from 'node:path';
 
 const [, , corpus, outDir] = process.argv;
 if (!corpus || !outDir) { console.error('用法: node make-full-pack.mjs <corpus> <outDir>'); process.exit(2); }
+// 库名从 corpus.json 取，避免把某个项目名硬编码进通用工具
+const KB_NAME = (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(corpus, 'corpus.json'), 'utf8')).name || path.basename(corpus); }
+  catch { return path.basename(corpus); }
+})();
 
 function walk(d, out = []) {
   if (!fs.existsSync(d)) return out;
@@ -45,7 +50,7 @@ for (const p of pages) {
   pageChars += text.length;
 }
 fs.writeFileSync(path.join(outDir, '01-全部页面-完整.md'),
-  `# 五行大义知识库 · 全部页面（完整，未删减）\n\n> 共 ${pages.length} 页。每页正文与主库一致：结论、引用、分级、边界、来源。\n\n` + chunks.join('\n\n---\n\n'),
+  `# ${KB_NAME} · 全部页面（完整，未删减）\n\n> 共 ${pages.length} 页。每页正文与主库一致：结论、引用、分级、边界、来源。\n\n` + chunks.join('\n\n---\n\n'),
   'utf8');
 
 // ② 素材原文：全量
