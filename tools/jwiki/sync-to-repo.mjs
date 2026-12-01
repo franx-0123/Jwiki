@@ -15,8 +15,10 @@ if (!fs.existsSync(path.join(REPO, '.git'))) {
 }
 
 // 文档：docs 根目录的 md/html 与 assets
-const docFiles = ['Jwiki-技术方案.md', 'Jwiki-检索环节实施清单.md', 'Jwiki-星云可视化.md', 'nebula-demo.html', '模板对照.html'];
-const docAssets = ['assets/架构-技术.svg', 'assets/架构-业务.svg', 'assets/架构图.html', 'assets/nebula-preview.png'];
+// 注意：不要把「内嵌真实知识库数据」的产物放进来（例如用真实库导出的 nebula-demo.html、
+// 含真实页面内容的截图）。按技术方案 §16.4：开源方法，不开源素材。
+const docFiles = ['Jwiki-技术方案.md', 'Jwiki-检索环节实施清单.md', 'Jwiki-星云可视化.md', '模板对照.html'];
+const docAssets = ['assets/架构-技术.svg', 'assets/架构-业务.svg', 'assets/架构图.html'];
 
 // 工具：仓库内已有的 + 明确要发布的（排除 _ 开头的一次性脚本）
 const allowExtra = new Set([
@@ -24,7 +26,7 @@ const allowExtra = new Set([
   'pipeline.mjs', 'eval-retrieval.mjs', 'eval-report.mjs', 'audit-format.mjs', 'profile.mjs',
   'integrate-staging.mjs', 'refile-staging.mjs', 'apply-grayzone.mjs', 'reconcile-queue.mjs',
   'review-batch.mjs', 'stage-evidence.mjs', 'split-page.mjs', 'export-docs.mjs',
-  'make-subcorpus.mjs', 'make-full-pack.mjs', 'make-knowledge-pack.mjs', 'privacy-index.mjs',
+  'make-subcorpus.mjs', 'make-full-pack.mjs', 'make-knowledge-pack.mjs', 'make-mini-pack.mjs', 'privacy-index.mjs',
   'export-nebula.mjs', 'nebula-template.html', 'README.md',
   'sync-to-repo.mjs',
 ]);
