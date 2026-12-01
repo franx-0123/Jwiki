@@ -60,7 +60,7 @@ for (const f of pageFiles) {
 }
 
 // ---------- 节点与边 ----------
-const W = 1680, H = 1080, cx = W / 2, cy = H / 2;
+const W = 2000, H = 1200, cx = W / 2, cy = H / 2;
 const nodes = [], edges = [];
 const domains = [...new Set(pages.map((p) => p.topics[0] || p.dir))];
 const DOM_COLORS = ['#5eead4', '#7dd3fc', '#c4b5fd', '#fda4af', '#fcd34d', '#86efac', '#f0abfc', '#93c5fd'];
@@ -83,7 +83,7 @@ domains.forEach((d, i) => {
   const a = start + span / 2;
   nodes.push({
     id: 'D:' + d, t: 'domain', label: d, domain: d,
-    x: cx + Math.cos(a) * 128, y: cy + Math.sin(a) * 128, r: 6.5,
+    x: cx + Math.cos(a) * 300, y: cy + Math.sin(a) * 300, r: 7,
     c: DOM_COLORS[i % DOM_COLORS.length],
   });
   edges.push({ s: '__hub__', t: 'D:' + d, k: 'tree' });
@@ -99,7 +99,7 @@ for (const d of domains) {
       ? start + span / 2
       : start + span * (0.14 + 0.72 * (j / (list.length - 1)));
     const a = base + (jr(pi + 7) - 0.5) * 0.13;      // 角度抖动，打破规整同心环
-    const rad = 196 + jr(pi) * 104;                   // 半径抖动，形成星云厚度
+    const rad = 455 + jr(pi) * 120;                   // 半径抖动，形成星云厚度
     const id = 'P:' + p.name;   // 用文件名：query 返回的 id 就是文件名，title 可能含空格/顿号差异
     nodes.push({
       id, t: 'page', label: p.title, domain: d,
@@ -111,6 +111,25 @@ for (const d of domains) {
     p.links.forEach((l) => { if (pages.some((q) => q.name === l)) edges.push({ s: id, t: 'P:' + l, k: 'link' }); });
     pi++;
   });
+}
+
+// ---------- 局部松弛（轻量力导向）：同域页面互相推开，避免标签重叠；向心项防止被推散 ----------
+const pageNodes = nodes.filter((n) => n.t === 'page');
+for (let it = 0; it < 90; it++) {
+  for (let i = 0; i < pageNodes.length; i++) {
+    for (let j = i + 1; j < pageNodes.length; j++) {
+      const a = pageNodes[i], b = pageNodes[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const MIN_D = 155;
+      if (d < MIN_D) {
+        const f = ((MIN_D - d) / d) * 0.45;
+        a.x -= dx * f; a.y -= dy * f;
+        b.x += dx * f; b.y += dy * f;
+      }
+    }
+  }
+  for (const p of pageNodes) { p.x += (cx - p.x) * 0.005; p.y += (cy - p.y) * 0.005; }
 }
 
 // 素材：紧贴各自的引用页面，形成"簇内星云"（而不是全局外圈，避免放射蛛网）
@@ -132,7 +151,7 @@ for (const r of raws) {
   if (owners.length) {
     const base = owners[Math.floor(rndm() * owners.length) % owners.length];
     const a = rndm() * Math.PI * 2;
-    const d = 22 + Math.pow(rndm(), 0.75) * 118;
+    const d = 30 + Math.pow(rndm(), 0.75) * 170;
     x = base.x + Math.cos(a) * d;
     y = base.y + Math.sin(a) * d;
   } else {
@@ -168,7 +187,37 @@ for (const q of qs) {
   }
 }
 
-const data = { meta: { W, H, pages: pages.length, raws: raws.length, domains: domains.length, edges: edges.length }, nodes, edges, queries };
+const data = {
+  meta: { W, H, name: opt.name || KB_NAME, pages: pages.length, raws: raws.length, domains: domains.length, edges: edges.length },
+  nodes, edges, queries,
+  replay: buildReplay(dir, pages, raws),
+};
+
+// 日志回放：读 review/检索日志.jsonl，把 top[] 里的 wiki/raw id 映射成节点 id。
+// 日志里已含 candidates / sufficient，不需要重跑检索。
+function buildReplay(root, pages, raws) {
+  const p = path.join(root, 'review', '检索日志.jsonl');
+  if (!fs.existsSync(p)) return [];
+  const pageNames = new Set(pages.map((x) => x.name));
+  const rawIds = new Set(raws.map((x) => x.id));
+  const out = [];
+  for (const line of fs.readFileSync(p, 'utf8').split('\n')) {
+    const s = line.trim();
+    if (!s) continue;
+    let r; try { r = JSON.parse(s); } catch { continue; }
+    const top = (r.top || []);
+    const pagesHit = top.filter((t) => t.kind === 'wiki' && pageNames.has(t.id))
+      .map((t) => ({ id: t.id, score: +(t.score || 0).toFixed(2), hk: t.hk || 0, strongHk: t.strongHk || 0 }));
+    const evHit = top.filter((t) => t.kind === 'raw' && rawIds.has(t.id)).map((t) => ({ id: t.id }));
+    if (!pagesHit.length && !evHit.length) continue;
+    out.push({
+      q: r.query || '(空查询)', ts: r.ts || '', sufficient: Boolean(r.sufficient),
+      candidates: r.candidates || 0, why: r.why || '',
+      pages: pagesHit, evidence: evHit,
+    });
+  }
+  return out.slice(-30);
+}
 const tpl = fs.readFileSync(path.join(HERE, 'nebula-template.html'), 'utf8');
 const payload = JSON.stringify(data).replace(/</g, '\\u003c');   // 防 </script> 提前闭合
 const html = tpl.replace('/*__DATA__*/', payload);
@@ -178,6 +227,7 @@ console.log(JSON.stringify({
   节点: nodes.length, 边: edges.length, 页面: pages.length, 素材: raws.length,
   边分布: edges.reduce((a, e) => ((a[e.k] = (a[e.k] || 0) + 1), a), {}),
   被引用素材: rawOwners.size,
+  回放条数: data.replay.length,
   查询: queries.map((x) => ({
     q: x.q, sufficient: x.sufficient, pages: x.pages?.length ?? 0,
     命中节点: (x.pages || []).filter((p) => nodes.some((n) => n.id === 'P:' + p.id)).length,
