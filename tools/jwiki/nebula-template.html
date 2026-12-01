@@ -313,30 +313,9 @@
       resetHighlights();
       pushLog(`<i>legs</i> 收腿 → 转向新目标`);
 
-      // 2) 按"腿的方向"分配目标：每条腿抓它方向上最近的命中页（不足则用域），
-      //    这样即使命中都堆在一侧，8 条腿也不会全挤向同一个方向
+      // 2) 直接点亮命中：核发出的能量沿触须传过去（不再走"腿抓取"）
       const pages = (q.pages || []).slice(0, 8);
-      const hits = pages.map((p) => byId.get('P:' + p.id)).filter(Boolean);
-      const cands = [...hits, ...domNodes];
-      const cAng = new Map();
-      for (const c of cands) {
-        const cp0 = proj(c.x, c.y, c.z || 0);
-        cAng.set(c.id, Math.atan2(cp0.y - vh / 2, cp0.x - vw / 2));
-      }
-      const used = new Set();
-      legs.forEach((l, i) => {
-        let best = null, bd = 1e9;
-        for (const c of cands) {
-          if (used.has(c.id)) continue;
-          let d = Math.abs(cAng.get(c.id) - BASE_ANG[i]);
-          while (d > Math.PI) d = Math.abs(d - Math.PI * 2);
-          if (d < bd) { bd = d; best = c; }
-        }
-        if (best) used.add(best.id);
-        l.target = best;
-        l.goal = best ? 1 : 0;
-        l.delay = 120 + i * 70;
-      });
+      for (const dn of domNodes) { dn.pending = 0; }
 
       // 3) 时间轴：FOV → 阶段
       at(0, () => { setStage(0, 100); pushLog(`<i>normalize</i> → ${esc(q.normalized || q.q)}`); });
@@ -446,15 +425,8 @@
     // 相机缓动
     yaw += (yawT - yaw) * .1; pitch += (pitchT - pitch) * .1; zoom += (zoomT - zoom) * .12;
 
-    // 腿伸展动画
-    let moving = 0;
-    legs.forEach((l) => {
-      if (l.delay > 0) { l.delay -= dt * 1000; return; }
-      const d = l.goal - l.stretch;
-      if (Math.abs(d) > .002) { l.stretch += d * Math.min(1, dt * 5.5); moving++; }
-      else l.stretch = l.goal;
-    });
-    bodyDip += ((moving ? 1 : 0) - bodyDip) * .08;
+    // 触须能量流动（旧的腿伸展动画已移除，这里只保留呼吸）
+    bodyDip += ((curQuery ? 1 : 0) - bodyDip) * .05;
 
     // W/S 仪表
     if (curQuery) {
@@ -492,7 +464,7 @@
       const a = pn.get(e.s), b = pn.get(e.t);
       if (!a || !b) continue;
       const sAvg = (a.s + b.s) / 2;
-      const al = e.hit ? .62 : (e.k === 'tree' ? .17 : e.k === 'link' ? .11 : .035);
+      const al = e.hit ? .55 : (e.k === 'tree' ? .10 : e.k === 'link' ? .065 : .022);
       ctx.strokeStyle = e.hit ? `rgba(255,77,157,${al})` : (e.k === 'link' ? `rgba(126,231,255,${al})` : `rgba(110,170,220,${al})`);
       ctx.lineWidth = Math.max(.5, (e.hit ? 1.3 : .8) * sAvg * 1.6);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
@@ -510,79 +482,57 @@
     }
     ctx.globalAlpha = 1;
 
-    // 蜘蛛：身体 + 8 腿（画在中心，腿伸向各自目标）
+    // ---------- 触须：核 → 域（3D 端点投影，屏幕空间画二次曲线） ----------
     const hp = proj(0, 0, 0);
-    const bodyS = Math.max(1.15, hp.s * 2.9);   // 身体按屏幕尺寸放大，不随缩放缩到看不见
-    const bx = hp.x, by = hp.y + bodyDip * 5;
-
-    // 腿（先画腿，身体压在上面）。8 个固定方向 + 目标微调 → 永远是对称张开，不会挤向一边
-    legs.forEach((l, i) => {
-      const bodyAng = BASE_ANG[i];
-      const rootR = 13 * bodyS;
-      const rx = bx + Math.cos(bodyAng) * rootR, ry = by + Math.sin(bodyAng) * rootR;
-
-      // 目标点决定腿长；方向只在基础角度上微调 25%（这样即使命中都堆在一侧，腿也是张开的）
-      let tx = bx + Math.cos(bodyAng) * 150, ty = by + Math.sin(bodyAng) * 150;
-      if (l.target) { const tp = pn.get(l.target.id); tx = tp.x; ty = tp.y; }
-      const ta = Math.atan2(ty - by, tx - bx);
-      let da = ta - bodyAng;
-      while (da > Math.PI) da -= 2 * Math.PI;
-      while (da < -Math.PI) da += 2 * Math.PI;
-      const ang = bodyAng + da * .25;
-      const MAX_LEG = 430;
-      const len = Math.min(MAX_LEG, Math.hypot(tx - bx, ty - by)) * l.stretch;
-      const ex = bx + Math.cos(ang) * len, ey = by + Math.sin(ang) * len;
-
-      // 膝关节：沿腿方向的中点向外侧凸出（蜘蛛腿的折角）
-      const mx = (rx + ex) / 2, my = (ry + ey) / 2;
-      const nx = -Math.sin(ang), ny = Math.cos(ang);
-      const kneeOut = (26 + 18 * (1 - l.stretch)) * bodyS;
-      const kj = { x: mx + nx * kneeOut, y: my + ny * kneeOut };
-
-      const hot = l.target && l.target.hit > 0 && l.stretch > .5;
-      ctx.strokeStyle = hot ? 'rgba(255,77,157,.92)' : 'rgba(94,234,212,.6)';
-      ctx.lineWidth = Math.max(1, (hot ? 2.6 : 1.9) * bodyS);
-      ctx.lineJoin = 'round';
+    const coreX = hp.x, coreY = hp.y + bodyDip * 3;
+    domNodes.forEach((dn, di) => {
+      const dp = pn.get(dn.id);
+      const active = dn.hit > 0;
+      const dx = dp.x - coreX, dy = dp.y - coreY;
+      const len = Math.hypot(dx, dy) || 1;
+      const bend = Math.sin(di * 1.7) * len * 0.24 + 16;
+      const cxp = (coreX + dp.x) / 2 + (-dy / len) * bend;
+      const cyp = (coreY + dp.y) / 2 + (dx / len) * bend;
+      ctx.strokeStyle = active ? 'rgba(130,250,228,1)' : 'rgba(120,175,225,.26)';
+      ctx.lineWidth = active ? 3.4 : 1.2;
+      if (active) { ctx.shadowColor = 'rgba(94,234,212,.9)'; ctx.shadowBlur = 18; }
       ctx.lineCap = 'round';
-      // 两段折线 = 关节感
       ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.lineTo(kj.x, kj.y);
-      ctx.lineTo(ex, ey);
+      ctx.moveTo(coreX, coreY);
+      ctx.quadraticCurveTo(cxp, cyp, dp.x, dp.y);
       ctx.stroke();
-
-      if (l.stretch > .15) {
-        ctx.fillStyle = hot ? '#ff4d9d' : 'rgba(94,234,212,.8)';
-        ctx.beginPath(); ctx.arc(ex, ey, Math.max(1.2, 2.4 * bodyS), 0, 7); ctx.fill();
+      ctx.shadowBlur = 0;
+      if (active) {
+        const k = ((now / 1300 + di * 0.13) % 1);
+        const u = 1 - k;
+        const bx2 = u * u * coreX + 2 * u * k * cxp + k * k * dp.x;
+        const by2 = u * u * coreY + 2 * u * k * cyp + k * k * dp.y;
+        const gg3 = ctx.createRadialGradient(bx2, by2, 0, bx2, by2, 9);
+        gg3.addColorStop(0, 'rgba(220,255,250,.95)');
+        gg3.addColorStop(.35, 'rgba(94,234,212,.75)');
+        gg3.addColorStop(1, 'rgba(94,234,212,0)');
+        ctx.fillStyle = gg3;
+        ctx.beginPath(); ctx.arc(bx2, by2, 9, 0, 7); ctx.fill();
       }
-      if (l.stretch > .3) {
-        ctx.fillStyle = 'rgba(94,234,212,.6)';
-        ctx.beginPath(); ctx.arc(kj.x, kj.y, Math.max(1, 1.7 * bodyS), 0, 7); ctx.fill();
-      }
+      ctx.fillStyle = active ? '#ff4d9d' : 'rgba(140,190,230,.42)';
+      ctx.beginPath(); ctx.arc(dp.x, dp.y, active ? 3.6 : 2.2, 0, 7); ctx.fill();
     });
 
-    // 身体：头胸部（前小）+ 腹部（后大）
-    const pulse = 1 + .05 * Math.sin(now / 360);
-    const abR = 19 * bodyS * pulse;
-    const gg = ctx.createRadialGradient(bx, by, 0, bx, by, abR * 5.5);
-    gg.addColorStop(0, 'rgba(94,234,212,.38)');
-    gg.addColorStop(.4, 'rgba(45,212,191,.13)');
-    gg.addColorStop(1, 'rgba(45,212,191,0)');
-    ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(bx, by, abR * 5.5, 0, 7); ctx.fill();
-    ctx.fillStyle = 'rgba(10,38,40,.96)';
-    ctx.strokeStyle = 'rgba(94,234,212,.95)';
-    ctx.lineWidth = Math.max(1, 1.8 * bodyS);
-    ctx.beginPath(); ctx.ellipse(bx, by + 5 * bodyS, abR * .84, abR * 1.08, bodyTurn, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(16,60,58,.99)';
-    ctx.beginPath(); ctx.ellipse(bx, by - 10 * bodyS, abR * .56, abR * .64, bodyTurn, 0, 7); ctx.fill(); ctx.stroke();
+    // ---------- 中心核：发光球 + 粉色内核 ----------
+    const pulse = 1 + .06 * Math.sin(now / 420);
+    const coreR = Math.max(17, hp.s * 24) * pulse;
+    const g1 = ctx.createRadialGradient(coreX, coreY, 0, coreX, coreY, coreR * 6.5);
+    g1.addColorStop(0, 'rgba(94,234,212,.55)');
+    g1.addColorStop(.32, 'rgba(45,212,191,.18)');
+    g1.addColorStop(1, 'rgba(45,212,191,0)');
+    ctx.fillStyle = g1;
+    ctx.beginPath(); ctx.arc(coreX, coreY, coreR * 6.5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#5eead4';
+    ctx.beginPath(); ctx.arc(coreX, coreY, coreR, 0, 7); ctx.fill();
     ctx.fillStyle = '#ff4d9d';
-    ctx.shadowColor = 'rgba(255,77,157,.95)'; ctx.shadowBlur = 20;
-    ctx.beginPath(); ctx.arc(bx, by + 2 * bodyS, Math.max(2, 4.2 * bodyS), 0, 7); ctx.fill();
+    ctx.shadowColor = 'rgba(255,77,157,.9)'; ctx.shadowBlur = 18;
+    ctx.beginPath(); ctx.arc(coreX, coreY, coreR * .36, 0, 7); ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(255,209,102,.95)';
-    const eyeD = 9 * bodyS;
-    ctx.beginPath(); ctx.arc(bx - eyeD * .5, by - 11 * bodyS, Math.max(1, 2 * bodyS), 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.arc(bx + eyeD * .5, by - 11 * bodyS, Math.max(1, 2 * bodyS), 0, 7); ctx.fill();
 
     // 页面：世界点（小方块）+ 屏幕标签
     ctx.textBaseline = 'middle';
@@ -608,7 +558,7 @@
       const pad = 5, bh = hot ? 17 : 15, bw = tw + pad * 2;
       const x = p.x - bw / 2, y = p.y - bh / 2;
       const age = hot ? Math.max(0, Math.min(1, (now - (n.born || 0)) / 240)) : 1;
-      ctx.globalAlpha = hot ? age : .85;
+      ctx.globalAlpha = hot ? Math.max(.6, age) : .85;   // 淡入但不至于透明到看不见
       roundRect(ctx, x, y, bw, bh, 3);
       ctx.fillStyle = hot ? 'rgba(255,77,157,.22)' : 'rgba(6,12,20,.86)';
       ctx.fill();

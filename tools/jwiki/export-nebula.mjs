@@ -66,7 +66,7 @@ const domains = [...new Set(pages.map((p) => p.topics[0] || p.dir))];
 const DOM_COLORS = ['#5eead4', '#7dd3fc', '#c4b5fd', '#fda4af', '#fcd34d', '#86efac', '#f0abfc', '#93c5fd'];
 const jr = (i) => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-const R_DOM = 270, R_PAGE = 480, R_RAW = 200;
+const R_DOM = 345, R_PAGE = 545, R_RAW = 195;
 
 // 斐波那契球：域在 3D 球面上均匀分布
 const domPos = new Map();
