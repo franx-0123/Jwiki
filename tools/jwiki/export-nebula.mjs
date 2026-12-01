@@ -59,51 +59,63 @@ for (const f of pageFiles) {
   pages.push({ title, name: path.basename(f, '.md'), dir: path.basename(path.dirname(f)), topics, sources, links, body });
 }
 
-// ---------- 节点与边 ----------
+// ---------- 3D 节点布局（球面分布，带 z 深度） ----------
 const W = 2000, H = 1200, cx = W / 2, cy = H / 2;
 const nodes = [], edges = [];
 const domains = [...new Set(pages.map((p) => p.topics[0] || p.dir))];
 const DOM_COLORS = ['#5eead4', '#7dd3fc', '#c4b5fd', '#fda4af', '#fcd34d', '#86efac', '#f0abfc', '#93c5fd'];
+const jr = (i) => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-nodes.push({ id: '__hub__', t: 'hub', label: `${KB_NAME} · jwiki`, x: cx, y: cy, r: 15, c: '#ffffff' });
+const R_DOM = 270, R_PAGE = 480, R_RAW = 200;
 
-// 域扇区按"页面数"加权分配，避免小域占满大扇区、大域挤成一点
-const byDomain = new Map();
-pages.forEach((p) => { const d = p.topics[0] || p.dir; if (!byDomain.has(d)) byDomain.set(d, []); byDomain.get(d).push(p); });
-const domSpan = new Map();
-let acc = -Math.PI / 2;
-for (const d of domains) {
-  const n = (byDomain.get(d) || []).length || 1;
-  const span = (n / Math.max(1, pages.length)) * Math.PI * 2;
-  domSpan.set(d, { start: acc, span });
-  acc += span;
-}
+// 斐波那契球：域在 3D 球面上均匀分布
+const domPos = new Map();
 domains.forEach((d, i) => {
-  const { start, span } = domSpan.get(d);
-  const a = start + span / 2;
+  const n = domains.length;
+  const y = n === 1 ? 0 : 1 - (i / (n - 1)) * 2;
+  const rr = Math.sqrt(Math.max(0, 1 - y * y));
+  const th = i * 2.39996323;
+  const ux = Math.cos(th) * rr, uy = y, uz = Math.sin(th) * rr;
+  domPos.set(d, [ux, uy, uz]);
   nodes.push({
     id: 'D:' + d, t: 'domain', label: d, domain: d,
-    x: cx + Math.cos(a) * 300, y: cy + Math.sin(a) * 300, r: 7,
+    x: ux * R_DOM, y: uy * R_DOM, z: uz * R_DOM, r: 7,
     c: DOM_COLORS[i % DOM_COLORS.length],
   });
   edges.push({ s: '__hub__', t: 'D:' + d, k: 'tree' });
 });
 
+// 切向基：在域周围撒页面，避免全堆在径向上（3D 才有"厚度"）
+function tangentBasis(ux, uy, uz) {
+  let ax = 1, ay = 0, az = 0;
+  if (Math.abs(ux) > 0.9) { ax = 0; ay = 1; }
+  let t1x = uy * az - uz * ay, t1y = uz * ax - ux * az, t1z = ux * ay - uy * ax;
+  const l1 = Math.hypot(t1x, t1y, t1z) || 1;
+  t1x /= l1; t1y /= l1; t1z /= l1;
+  const t2x = uy * t1z - uz * t1y, t2y = uz * t1x - ux * t1z, t2z = ux * t1y - uy * t1x;
+  return [[t1x, t1y, t1z], [t2x, t2y, t2z]];
+}
+
+const byDomain = new Map();
+pages.forEach((p) => { const d = p.topics[0] || p.dir; if (!byDomain.has(d)) byDomain.set(d, []); byDomain.get(d).push(p); });
+
 let pi = 0;
-const jr = (i) => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 for (const d of domains) {
-  const { start, span } = domSpan.get(d);
+  const [ux, uy, uz] = domPos.get(d) || [0, 0, 1];
+  const [t1, t2] = tangentBasis(ux, uy, uz);
   const list = byDomain.get(d) || [];
   list.forEach((p, j) => {
-    const base = list.length === 1
-      ? start + span / 2
-      : start + span * (0.14 + 0.72 * (j / (list.length - 1)));
-    const a = base + (jr(pi + 7) - 0.5) * 0.13;      // 角度抖动，打破规整同心环
-    const rad = 455 + jr(pi) * 120;                   // 半径抖动，形成星云厚度
-    const id = 'P:' + p.name;   // 用文件名：query 返回的 id 就是文件名，title 可能含空格/顿号差异
+    const ring = 0.18 + (j / Math.max(1, list.length)) * 0.52;
+    const ang = j * 1.9 + pi * 0.31;
+    const rad = R_PAGE * (0.86 + jr(pi) * 0.36);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const x = (ux + (t1[0] * ca + t2[0] * sa) * ring) * rad;
+    const y = (uy + (t1[1] * ca + t2[1] * sa) * ring) * rad;
+    const z = (uz + (t1[2] * ca + t2[2] * sa) * ring) * rad;
+    const id = 'P:' + p.name;
     nodes.push({
       id, t: 'page', label: p.title, domain: d,
-      x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad,
+      x, y, z,
       r: 3.4 + Math.min(4.2, Math.sqrt(p.sources.length) * 0.62),
       c: '#e8f6ff', sources: p.sources.length, links: p.links.length,
     });
@@ -113,24 +125,7 @@ for (const d of domains) {
   });
 }
 
-// ---------- 局部松弛（轻量力导向）：同域页面互相推开，避免标签重叠；向心项防止被推散 ----------
-const pageNodes = nodes.filter((n) => n.t === 'page');
-for (let it = 0; it < 90; it++) {
-  for (let i = 0; i < pageNodes.length; i++) {
-    for (let j = i + 1; j < pageNodes.length; j++) {
-      const a = pageNodes[i], b = pageNodes[j];
-      const dx = b.x - a.x, dy = b.y - a.y;
-      const d = Math.hypot(dx, dy) || 1;
-      const MIN_D = 155;
-      if (d < MIN_D) {
-        const f = ((MIN_D - d) / d) * 0.45;
-        a.x -= dx * f; a.y -= dy * f;
-        b.x += dx * f; b.y += dy * f;
-      }
-    }
-  }
-  for (const p of pageNodes) { p.x += (cx - p.x) * 0.005; p.y += (cy - p.y) * 0.005; }
-}
+nodes.push({ id: '__hub__', t: 'hub', label: `${KB_NAME} · jwiki`, x: 0, y: 0, z: 0, r: 16, c: '#ffffff' });
 
 // 素材：紧贴各自的引用页面，形成"簇内星云"（而不是全局外圈，避免放射蛛网）
 const rawOwners = new Map();   // rawId -> [页面节点]
@@ -147,23 +142,27 @@ const rndm = () => ((rnd = (rnd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
 
 for (const r of raws) {
   const owners = rawOwners.get(r.id) || [];
-  let x, y;
+  let x, y, z;
   if (owners.length) {
     const base = owners[Math.floor(rndm() * owners.length) % owners.length];
     const a = rndm() * Math.PI * 2;
-    const d = 30 + Math.pow(rndm(), 0.75) * 170;
-    x = base.x + Math.cos(a) * d;
-    y = base.y + Math.sin(a) * d;
+    const b = Math.acos(2 * rndm() - 1);
+    const d = 45 + Math.pow(rndm(), 0.7) * R_RAW;
+    x = base.x + Math.sin(b) * Math.cos(a) * d;
+    y = base.y + Math.cos(b) * d * 0.75;      // 略压扁：星云更像盘状而不是球
+    z = base.z + Math.sin(b) * Math.sin(a) * d;
   } else {
     const a = rndm() * Math.PI * 2;
-    const d = 380 + rndm() * 170;
-    x = cx + Math.cos(a) * d;
-    y = cy + Math.sin(a) * d;
+    const b = Math.acos(2 * rndm() - 1);
+    const d = 520 + rndm() * 180;
+    x = Math.sin(b) * Math.cos(a) * d;
+    y = Math.cos(b) * d;
+    z = Math.sin(b) * Math.sin(a) * d;
   }
   const id = 'R:' + r.id;
   nodes.push({
     id, t: 'raw', label: r.title || r.id, domain: '',
-    x, y, r: 2.0 + rndm() * 1.6, c: '#5f9ad6', refs: owners.length,
+    x, y, z, r: 2.0 + rndm() * 1.6, c: '#5f9ad6', refs: owners.length,
   });
   for (const pn of owners) edges.push({ s: pn.id, t: id, k: 'source' });
 }
