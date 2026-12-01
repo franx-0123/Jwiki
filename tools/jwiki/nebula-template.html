@@ -144,14 +144,15 @@
   const ctx = canvas.getContext('2d', { alpha: false });
 
   // ---------- 数据 ----------
-  const nodes = DATA.nodes.map((n) => ({ ...n, z: n.z || 0, hit: 0, hover: 0, born: 0 }));
+  const nodes = DATA.nodes.map((n) => ({ ...n, z: n.z || 0, hit: 0, target: 0, hover: 0, born: 0 }));
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const edges = DATA.edges.map((e) => ({ ...e, hit: 0 }));
+  const edges = DATA.edges.map((e) => ({ ...e, hit: 0, target: 0 }));
   const outE = new Map(), inE = new Map();
   nodes.forEach((n) => { outE.set(n.id, []); inE.set(n.id, []); });
   edges.forEach((e, i) => { outE.get(e.s)?.push(i); inE.get(e.t)?.push(i); });
   const hub = byId.get('__hub__');
   const domNodes = nodes.filter((n) => n.t === 'domain');
+  domNodes.forEach((d) => { d.grow = .25; d.growT = .25; });   // 触须生长进度（0 蜷缩 → 1 伸到域）
 
   // ---------- 3D 相机 ----------
   const FOV = 1500;
@@ -227,7 +228,7 @@
     goal: 0,
     delay: 0,
   }));
-  let bodyDip = 0, bodyTurn = 0;
+  let bodyDip = 0, bodyTurn = 0, ffTarget = 0, ffSnap = false;
 
   // 腿的"膝"位置：把腿根→目标分成两段，关节点偏离连线（形成蜘蛛的弯折）
   function legJoint(root, tip, sideSign, kneeOut) {
@@ -280,8 +281,8 @@
   }
 
   function resetHighlights() {
-    nodes.forEach((n) => { n.hit = 0; });
-    edges.forEach((e) => { e.hit = 0; });
+    nodes.forEach((n) => { n.target = 0; });
+    edges.forEach((e) => { e.target = 0; });
     ripples.length = 0; flyers.length = 0; timeline.length = 0;
     clock = 0; readNodes = 0;
     curStage = -1; stagePct = 0;
@@ -291,7 +292,7 @@
 
   function popNode(n, color = '#ff4d9d') {
     if (!n) return;
-    n.hit = 1; n.born = performance.now();
+    n.target = 1; n.born = performance.now();
     ripples.push({ x: n.x, y: n.y, z: n.z || 0, r: 2, max: 26, color, a: .8 });
   }
   function fly(from, to, color) {
@@ -306,16 +307,21 @@
     document.getElementById('q').value = q.q;
     pushLog(`<i>query</i> ${esc(q.q)}`);
 
-    // 1) 收腿（0.26s）
-    legs.forEach((l, i) => { l.goal = 0; l.delay = 1100 + i * 30; });
+    // 1) 旧高亮平滑淡出（不闪断：设 target=0，靠每帧插值自然回落）
+    nodes.forEach((n) => { n.target = 0; });
+    edges.forEach((e) => { e.target = 0; });
+    domNodes.forEach((d) => { d.growT = .22; });
     bodyDip = 0;
     setTimeout(() => {
-      resetHighlights();
-      pushLog(`<i>legs</i> 收腿 → 转向新目标`);
+      // 2) 重建时间轴（不清高亮，避免 flash；高亮已在上一步淡出）
+      timeline.length = 0; clock = 0; readNodes = 0;
+      curStage = -1; stagePct = 0; ripples.length = 0; flyers.length = 0;
+      stageEls.forEach((e) => { e.classList.remove('on', 'done'); e.querySelector('.bar').style.width = '0'; });
+      renderStageBars();
+      pushLog(`<i>crawl</i> 触须转向新目标`);
 
-      // 2) 直接点亮命中：核发出的能量沿触须传过去（不再走"腿抓取"）
+      // 3) 直接点亮命中：核发出的能量沿触须传过去
       const pages = (q.pages || []).slice(0, 8);
-      for (const dn of domNodes) { dn.pending = 0; }
 
       // 3) 时间轴：FOV → 阶段
       at(0, () => { setStage(0, 100); pushLog(`<i>normalize</i> → ${esc(q.normalized || q.q)}`); });
@@ -327,6 +333,10 @@
         const t0 = 320 + i * 120;
         at(t0, () => {
           setStage(1, Math.min(100, 30 + i * 14));
+          // 触须朝这个域生长 + 能量粒子从核飞向页面
+          const dom = domNodes.find((d) => d.domain === n.domain);
+          if (dom) { dom.growT = 1; }
+          fly(hub, n, '#ff4d9d');
           popNode(n, '#ff4d9d');
           readNodes++;
           pushLog(`<b>hit</b> ${esc(p.id)} <i>${(p.score || 0).toFixed(1)} · hk ${p.hk || 0}</i>`);
@@ -334,10 +344,10 @@
           const outs = (outE.get(n.id) || []).filter((ei) => edges[ei].k === 'source').slice(0, 16);
           outs.forEach((ei, j) => {
             at(t0 + 160 + j * 18, () => {
-              const e = edges[ei]; if (e.hit) return;
-              e.hit = 1;
+              const e = edges[ei]; if (e.target) return;
+              e.target = 1;
               const rn = byId.get(e.t);
-              if (rn) rn.hit = Math.max(rn.hit, .75);
+              if (rn) { rn.target = Math.max(rn.target, .75); if (!rn.hit) rn.hit = .01; }
             });
           });
         });
@@ -419,11 +429,26 @@
 
   function draw(now) {
     const dt = Math.min(.05, (now - last) / 1000 || .016); last = now;
+    // ?ff=<ms>：等时间轴建好后，一次性把时钟推到指定时刻（headless 截图用，rAF 推进不可靠）
+    if (ffTarget && timeline.length) { clock = ffTarget; ffTarget = 0; ffSnap = true; }
     clock += dt * 1000;
     while (timeline.length && timeline[0].at <= clock) { const t = timeline.shift(); try { t.fn(); } catch {} }
+    // 快照：把插值状态直接推到目标值（否则截图会停在半透明中间态）
+    if (ffSnap) {
+      nodes.forEach((n) => { n.hit = n.target; });
+      edges.forEach((e) => { e.hit = e.target; });
+      domNodes.forEach((d) => { d.grow = d.growT; });
+      ffSnap = false;
+    }
 
     // 相机缓动
     yaw += (yawT - yaw) * .1; pitch += (pitchT - pitch) * .1; zoom += (zoomT - zoom) * .12;
+
+    // 状态插值：所有高亮都是连续值（这是"丝滑"的关键，不能布尔跳变）
+    const ease = 1 - Math.exp(-dt * 8.5);
+    for (const n of nodes) n.hit += (n.target - n.hit) * ease;
+    for (const e of edges) e.hit += (e.target - e.hit) * ease;
+    for (const dn of domNodes) dn.grow += (dn.growT - dn.grow) * (1 - Math.exp(-dt * 5.5));
 
     // 触须能量流动（旧的腿伸展动画已移除，这里只保留呼吸）
     bodyDip += ((curQuery ? 1 : 0) - bodyDip) * .05;
@@ -464,9 +489,12 @@
       const a = pn.get(e.s), b = pn.get(e.t);
       if (!a || !b) continue;
       const sAvg = (a.s + b.s) / 2;
-      const al = e.hit ? .55 : (e.k === 'tree' ? .10 : e.k === 'link' ? .065 : .022);
-      ctx.strokeStyle = e.hit ? `rgba(255,77,157,${al})` : (e.k === 'link' ? `rgba(126,231,255,${al})` : `rgba(110,170,220,${al})`);
-      ctx.lineWidth = Math.max(.5, (e.hit ? 1.3 : .8) * sAvg * 1.6);
+      const eh = Math.min(1, e.hit);
+      const al = (.10 + .48 * eh) * (e.k === 'tree' ? .9 : e.k === 'link' ? .6 : .45);
+      ctx.strokeStyle = eh > .08
+        ? `rgba(${110 + 145 * eh},${170 - 100 * eh},${220 - 60 * eh},${al})`
+        : (e.k === 'link' ? 'rgba(126,231,255,.065)' : 'rgba(110,170,220,.035)');
+      ctx.lineWidth = Math.max(.5, (.8 + 0.7 * eh) * sAvg * 1.6);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
 
@@ -476,8 +504,9 @@
       const p = pn.get(n.id);
       if (p.x < -30 || p.x > vw + 30 || p.y < -30 || p.y > vh + 30) continue;
       const rr = Math.max(.5, n.r * p.s * 1.7);
-      ctx.globalAlpha = (n.hit ? 1 : .55) * Math.min(1, p.s * 1.3);
-      ctx.fillStyle = n.hit ? '#ff4d9d' : '#4a7ba8';
+      const hh = Math.min(1, n.hit);
+      ctx.globalAlpha = (.55 + .45 * hh) * Math.min(1, p.s * 1.3);
+      ctx.fillStyle = hh > .1 ? '#ff4d9d' : '#4a7ba8';
       ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, 7); ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -487,35 +516,40 @@
     const coreX = hp.x, coreY = hp.y + bodyDip * 3;
     domNodes.forEach((dn, di) => {
       const dp = pn.get(dn.id);
-      const active = dn.hit > 0;
-      const dx = dp.x - coreX, dy = dp.y - coreY;
+      const g = Math.max(0, Math.min(1, dn.grow));
+      // 触须"生长"：终点随 grow 从核一路伸到域，而不是瞬间出现
+      const tipX = coreX + (dp.x - coreX) * g;
+      const tipY = coreY + (dp.y - coreY) * g;
+      const dx = tipX - coreX, dy = tipY - coreY;
       const len = Math.hypot(dx, dy) || 1;
-      const bend = Math.sin(di * 1.7) * len * 0.24 + 16;
-      const cxp = (coreX + dp.x) / 2 + (-dy / len) * bend;
-      const cyp = (coreY + dp.y) / 2 + (dx / len) * bend;
-      ctx.strokeStyle = active ? 'rgba(130,250,228,1)' : 'rgba(120,175,225,.26)';
-      ctx.lineWidth = active ? 3.4 : 1.2;
-      if (active) { ctx.shadowColor = 'rgba(94,234,212,.9)'; ctx.shadowBlur = 18; }
+      const bend = Math.sin(di * 1.7) * len * 0.26 + 16 * g;
+      const cxp = (coreX + tipX) / 2 + (-dy / len) * bend;
+      const cyp = (coreY + tipY) / 2 + (dx / len) * bend;
+      const hot = Math.max(0, (g - .25) / .75);          // 0 = 未命中，1 = 命中
+      ctx.strokeStyle = `rgba(130,250,228,${.16 + .84 * hot})`;
+      ctx.lineWidth = 1.1 + 2.1 * hot;
+      ctx.shadowColor = 'rgba(94,234,212,.9)';
+      ctx.shadowBlur = 20 * hot;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(coreX, coreY);
-      ctx.quadraticCurveTo(cxp, cyp, dp.x, dp.y);
+      ctx.quadraticCurveTo(cxp, cyp, tipX, tipY);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      if (active) {
+      if (hot > .25) {
         const k = ((now / 1300 + di * 0.13) % 1);
         const u = 1 - k;
-        const bx2 = u * u * coreX + 2 * u * k * cxp + k * k * dp.x;
-        const by2 = u * u * coreY + 2 * u * k * cyp + k * k * dp.y;
+        const bx2 = u * u * coreX + 2 * u * k * cxp + k * k * tipX;
+        const by2 = u * u * coreY + 2 * u * k * cyp + k * k * tipY;
         const gg3 = ctx.createRadialGradient(bx2, by2, 0, bx2, by2, 9);
-        gg3.addColorStop(0, 'rgba(220,255,250,.95)');
-        gg3.addColorStop(.35, 'rgba(94,234,212,.75)');
+        gg3.addColorStop(0, `rgba(220,255,250,${.95 * hot})`);
+        gg3.addColorStop(.35, `rgba(94,234,212,${.75 * hot})`);
         gg3.addColorStop(1, 'rgba(94,234,212,0)');
         ctx.fillStyle = gg3;
         ctx.beginPath(); ctx.arc(bx2, by2, 9, 0, 7); ctx.fill();
       }
-      ctx.fillStyle = active ? '#ff4d9d' : 'rgba(140,190,230,.42)';
-      ctx.beginPath(); ctx.arc(dp.x, dp.y, active ? 3.6 : 2.2, 0, 7); ctx.fill();
+      ctx.fillStyle = hot > .3 ? `rgba(255,77,157,${.5 + .5 * hot})` : 'rgba(140,190,230,.42)';
+      ctx.beginPath(); ctx.arc(tipX, tipY, 2.2 + 1.4 * hot, 0, 7); ctx.fill();
     });
 
     // ---------- 中心核：发光球 + 粉色内核 ----------
@@ -540,26 +574,28 @@
       if (n.t !== 'page') continue;
       const p = pn.get(n.id);
       if (p.x < -40 || p.x > vw + 40 || p.y < -40 || p.y > vh + 40) continue;
-      const q = Math.max(2, (n.hit ? 6.5 : 5) * p.s * 1.5);
-      ctx.fillStyle = n.hit ? '#ff4d9d' : 'rgba(175,212,240,.62)';
-      ctx.globalAlpha = Math.min(1, p.s * 1.4);
+      const q = Math.max(2, (5 + 1.6 * n.hit) * p.s * 1.5);
+      ctx.fillStyle = n.hit > .15 ? '#ff4d9d' : 'rgba(175,212,240,.62)';
+      ctx.globalAlpha = Math.min(1, p.s * 1.4) * (.62 + .38 * Math.min(1, n.hit * 2));
       ctx.fillRect(p.x - q / 2, p.y - q / 2, q, q);
       ctx.globalAlpha = 1;
     }
     for (const n of nodes) {
       if (n.t !== 'page') continue;
-      const hot = n.hit > 0;
+      const hot = n.hit > .05;
       if (!(hot || n.hover || zoom > 1.2)) continue;
       const p = pn.get(n.id);
       const label = n.label.length > 12 ? n.label.slice(0, 11) + '…' : n.label;
+      const h = Math.max(0, Math.min(1, n.hit));
       ctx.font = hot ? '600 11.5px ui-monospace,Consolas,"Microsoft YaHei",monospace'
         : '500 10.5px ui-monospace,Consolas,"Microsoft YaHei",monospace';
       const tw = ctx.measureText(label).width;
       const pad = 5, bh = hot ? 17 : 15, bw = tw + pad * 2;
-      const x = p.x - bw / 2, y = p.y - bh / 2;
-      const age = hot ? Math.max(0, Math.min(1, (now - (n.born || 0)) / 240)) : 1;
-      ctx.globalAlpha = hot ? Math.max(.6, age) : .85;   // 淡入但不至于透明到看不见
-      roundRect(ctx, x, y, bw, bh, 3);
+      // 弹入：从 0.82 放大到 1（配合 alpha 缓动，不再硬闪）
+      const sc = .82 + .18 * h;
+      const x = p.x - (bw * sc) / 2, y = p.y - (bh * sc) / 2;
+      ctx.globalAlpha = hot ? Math.max(.55, h) : .85;
+      roundRect(ctx, x, y, bw * sc, bh * sc, 3);
       ctx.fillStyle = hot ? 'rgba(255,77,157,.22)' : 'rgba(6,12,20,.86)';
       ctx.fill();
       ctx.strokeStyle = hot ? 'rgba(255,77,157,1)' : 'rgba(150,195,232,.45)';
@@ -567,7 +603,7 @@
       ctx.stroke();
       if (hot) { ctx.shadowColor = 'rgba(255,77,157,.8)'; ctx.shadowBlur = 16; }
       ctx.fillStyle = hot ? '#ffe0ee' : 'rgba(205,228,246,.9)';
-      ctx.fillText(label, x + pad, y + bh / 2 + .5);
+      ctx.fillText(label, x + pad, y + (bh * sc) / 2 + .5);
       ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
     }
@@ -576,13 +612,14 @@
     ctx.textAlign = 'center';
     for (const dn of domNodes) {
       const p = pn.get(dn.id);
-      const hot = dn.hit > 0;
-      ctx.font = hot ? '600 14.5px ui-monospace,Consolas,monospace' : '600 12.5px ui-monospace,Consolas,monospace';
-      ctx.fillStyle = hot ? 'rgba(94,234,212,.98)' : 'rgba(150,190,225,.72)';
+      const hv = Math.max(0, Math.min(1, dn.hit / .8));
+      const hot = hv > .05;
+      ctx.font = `600 ${11.5 + 3 * hv}px ui-monospace,Consolas,monospace`;
+      ctx.fillStyle = hot ? `rgba(94,234,212,${.5 + .48 * hv})` : 'rgba(150,190,225,.72)';
       const cnt = nodes.filter((n) => n.t === 'page' && n.domain === dn.domain).length;
       ctx.fillText(dn.label, p.x, p.y - 14);
       ctx.font = '400 8.5px ui-monospace,Consolas,monospace';
-      ctx.fillStyle = hot ? 'rgba(255,77,157,.85)' : 'rgba(90,125,160,.4)';
+      ctx.fillStyle = hot ? `rgba(255,77,157,${.4 + .5 * hv})` : 'rgba(90,125,160,.4)';
       ctx.fillText(hot ? `${cnt}/${cnt} pages` : `${cnt} p`, p.x, p.y - 3);
     }
     ctx.textAlign = 'left';
@@ -719,9 +756,9 @@
     }, 200);
   }
   if (DATA.queries && DATA.queries[0]) {
-    const ff = location.search.match(/ff=(\d+)/);
+    const ffm = location.search.match(/ff=(\d+)/);
+    if (ffm) ffTarget = +ffm[1];
     playQuery(DATA.queries[0].q);
-    if (ff) setTimeout(() => { clock = +ff[1]; }, 400);
   }
 })();
 </script>
