@@ -25,7 +25,7 @@ const allowExtra = new Set([
   'integrate-staging.mjs', 'refile-staging.mjs', 'apply-grayzone.mjs', 'reconcile-queue.mjs',
   'review-batch.mjs', 'stage-evidence.mjs', 'split-page.mjs', 'export-docs.mjs',
   'make-subcorpus.mjs', 'make-full-pack.mjs', 'make-knowledge-pack.mjs', 'privacy-index.mjs',
-  'export-nebula.mjs', 'nebula-template.html',
+  'export-nebula.mjs', 'nebula-template.html', 'README.md',
   'sync-to-repo.mjs',
 ]);
 
