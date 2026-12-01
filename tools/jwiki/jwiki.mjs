@@ -132,6 +132,28 @@ const PROFILES = {
   },
 };
 
+// 六类页面骨架：外层每项是一节，内层是该节的可接受名称（第一个为标准名）。
+// 与领域无关；换领域通常只需改少数节名（如 metric 的「什么时候必须就医」）。
+const DEFAULT_SKELETONS = {
+  concept: [['概述'], ['关键结论', '一句话结论', '结论'], ['工作原理', '机制', '原理'],
+    ['边界与例外', '边界', '例外', '争议与未证实'], ['常见误解', '误解', '误区'],
+    ['相关文档', '交叉链接'], ['来源', '出处']],
+  procedure: [['概述'], ['前提条件', '前提', '准备'], ['操作步骤', '步骤', '怎么做', '操作'],
+    ['参数说明', '参数'], ['结果验证', '验证', '反应判读'], ['常见问题', '排错', 'FAQ'],
+    ['相关文档', '交叉链接'], ['来源', '出处']],
+  metric: [['概述'], ['参考范围与分级', '参考范围', '分级'], ['为什么会异常', '为什么', '机制'],
+    ['怎么处理', '处理', '可操作'], ['什么时候必须就医', '必须就医', '就医', '什么时候必须停止'],
+    ['常见问题', '排错'], ['相关文档', '交叉链接'], ['来源', '出处']],
+  decision: [['概述'], ['判断条件', '条件'], ['选项对比', '对比', '方案'], ['推荐路径', '推荐', '结论'],
+    ['反例与边界', '反例', '边界', '争议与未证实'], ['相关文档', '交叉链接'], ['来源', '出处']],
+  index: [['用途', '怎么用', '说明'], ['索引表', '表格', '清单'], ['未收录', '待建', '待补'],
+    ['相关文档', '交叉链接'], ['来源', '出处']],
+  record: [['用途', '怎么用', '导读'], ['原文', '原文节选', '摘录'], ['与现代视角的对照', '对照'],
+    ['疑点', '争议', '待核实'], ['相关文档', '交叉链接'], ['来源', '出处']],
+};
+// 骨架校验级别：off（老库默认，不动存量）| warn（新库默认）| error
+const DEFAULT_SKELETON_LEVEL = 'warn';
+
 // 三维阈值：M=归属匹配、Δ=信息增量、C=可信度（都是 0-1，不再是百分制）
 const DEFAULT_ROUTING = {
   mFloor: 0.25,   // M < 此值且不构成簇 → 域外，直接归档
@@ -195,6 +217,127 @@ function weightedCoverage(mat, target, idf) {
 }
 
 // ---------------------------------------------------------------- init
+
+// 生成完整版 AGENTS.md：把「页面长什么样」的约定固化成程序产物，而不是靠某个库里手工维护。
+function renderAgentsMd(cfg, dirName = '') {
+  const id = cfg.idPrefix;
+  const sec = cfg.pageSections;
+  const sk = Object.entries(cfg.pageSkeletons || {})
+    .map(([k, arr]) => `| \`${k}\` | ${arr.map((s) => s[0]).join(' · ')} |`).join('\n');
+  return `# AGENTS.md —— 本知识库的约定（给任何进入本目录的 AI 代理看）
+
+这是一个 **LLM Wiki 型知识库**：\`raw/\` 是不可变原文，\`wiki/\` 是由模型编译、由人审核的知识页。任何代理在本目录里工作，先读这一页。
+
+## 目录结构
+
+\`\`\`text
+${dirName || '<知识库>'}/
+├── purpose.md      # 为什么建这个库、给谁看
+├── index.md        # 全局目录（唯一入口）
+├── log.md          # 操作日志（只追加，不删改历史）
+├── manifest.json   # 素材清单（脚本产物，勿手改）
+├── raw/            # 不可变原文，按日期分目录
+│   └── YYYY-MM-DD/${id}nnn 标题.md
+├── wiki/           # 编译页，按领域分目录
+│   └── <域>/
+├── entities/       # 实体页：概念 / 指标 / 公司 / 法规
+└── maps/           # 主题地图（MOC）：领域总图
+\`\`\`
+
+## 三层不可越界
+
+| 层 | 谁改 | 规则 |
+| --- | --- | --- |
+| \`raw/\` | **没人改** | 逐字保留原始素材。要修正、要打脸，写进 \`wiki/\`，不要动 raw |
+| \`wiki/\` \`entities/\` \`maps/\` | 模型起草，人审核 | 每条结论必须挂 \`${id}nnn\` 来源 |
+| \`index.md\` \`log.md\` | 模型维护 | index 是目录；log 只追加 |
+
+## 页面 frontmatter（必填）
+
+普通页（wiki/）：
+
+\`\`\`yaml
+---
+title: <页面标题>            # 用主题词，不用问句
+type: concept                 # concept | procedure | metric | decision | index | record
+status: draft                 # draft | reviewed | stale
+topics: [<域名>]              # 与 index 分区一致
+sources: ["${id}001", "${id}002"]   # 必须是 raw 里存在、且 privacy=public 的编号
+confidence: mixed             # extracted | inferred | mixed | unverified
+updated: YYYY-MM-DD           # 人工审校时间
+---
+\`\`\`
+
+导航页（\`maps/\`、\`entities/\`，\`type: map\` 或 \`type: index\`）只写 title/type/topics/status/updated，**不写 \`sources\` 与 \`confidence\`**——它只做链接跳转、不下新结论。一旦导航页里出现「」逐字引用或 \`（${id}nnn）\` 标注，它就变成普通页，必须补来源清单。
+
+## 正文骨架
+
+\`\`\`markdown
+# 标题
+
+> 一句话：<这是什么、为什么重要>　适用：<场景>　更新：<日期>
+
+> [!warning] 性质声明        ← 医疗/投资类页面必写
+> 科普整理，非诊疗建议…
+
+${sec.map((s) => `## ${s}`).join('\n')}
+\`\`\`
+
+六类形态各自的完整骨架（节名允许右侧别名，校验按此判断）：
+
+| type | 小节（标准名 · 允许的别名） |
+| --- | --- |
+${sk}
+
+形态由**内容性质**决定，不由来源或领域决定；判不准时回退到最通用的 \`concept\` 并人工确认一次。
+
+## 六条写作铁律
+
+1. **溯源到编号**：每个结论后面标 \`（${id}nnn）\`；\`## 来源\` 列全页引用过的编号，带日期与原始标题。
+2. **置信度四档标注**（行内用反引号）：
+   - \`extracted\` —— 原文直接说了，且没做加工
+   - \`inferred\` —— 从多段原文推断出来
+   - \`unverified\` —— 原文说了但可能不准，需外部核实
+   - \`conflict\` —— 原文之间互相矛盾，**必须两说并列**，不许悄悄合并
+3. **隐私红线**：\`privacy != public\` 的条目**不得作为页面来源**，也不得把其中的个体信息写进页面。需要指向时只写"见 raw/…（含个人场景，未引用）"。
+4. **原文不可变**：不得编辑 \`raw/\` 下任何文件；不得改写引用原话。引用用「」，一字不改。
+5. **敢写"不知道"**：没有依据的部分写 \`待核实\`，不要用通顺的话把空白填满。
+6. **冲突显式化**：同一主题前后说法不一致时，两段并列并标 \`conflict\`，写清哪段更可能是现行说法、为什么。
+
+## 命名
+
+- 页面名用**主题词**，不用问句：\`HPA轴与皮质醇节律\`（✓）／\`皮质醇高怎么办\`（✗）
+- 文件名禁用 \`\\ / : * ? " < > | # [ ] %\`；中文可用
+- 一页一个主题。行数规则：**超过 300 行必须拆分**；200–300 行要在页内写一句为什么不分
+
+## 数据缺陷
+
+清单里某条若带 \`damaged: true\`，说明**源文件本身已损坏**，不是本库处理所致。这类条目：
+
+- 只允许引用其中**真实可读的片段**，并在页面里显式声明该条损坏、可读内容不完整
+- 不得据残缺部分推断"原文大概说了什么"
+- 如需完整原文，只能从原始来源重新导出
+
+## 链接
+
+- 用双链：\`[[页面名]]\`；指向原文用 \`[[${id}nnn 标题]]\` 或路径
+- 指向尚未创建的页面，先写 \`待建：\\\`页名\\\`\`，不要留死链
+
+## 校验（每次批量编译后跑）
+
+\`\`\`powershell
+node jwiki.mjs verify <库目录>          # 0 error 才可发布
+node selftest.mjs <库目录> --quick      # 校验 + 检索回归 + 回答协议
+\`\`\`
+
+检查项：frontmatter 必填、来源存在且 public、引用逐字、断链、超长页、**按 type 的骨架缺节**（\`corpus.json\` 的 \`skeletonLevel\` 控制：\`off\` / \`warn\` / \`error\`）。
+
+## 免责
+
+${cfg.disclaimer}
+`;
+}
+
 function cmdInit(args) {
   const { pos, opt } = parseArgs(args);
   const dir = pos[0] || die('需要目录：init <dir>');
@@ -207,6 +350,7 @@ function cmdInit(args) {
     idPattern: profile.idPattern, idPrefix: profile.idPrefix,
     domains: profile.domains, privacy: profile.privacy,
     pageSections: profile.pageSections, disclaimer: profile.disclaimer,
+    pageSkeletons: DEFAULT_SKELETONS, skeletonLevel: DEFAULT_SKELETON_LEVEL,
     routing: DEFAULT_ROUTING, createdAt: new Date().toISOString(),
   };
   writeJSON(path.join(dir, 'corpus.json'), cfg);
@@ -215,43 +359,7 @@ function cmdInit(args) {
 
   writeText(path.join(dir, 'purpose.md'), `# purpose.md\n\n## 一句话\n\n把零散素材（${cfg.name}）编译成可按主题检索、每条结论都能追回来源的知识库。\n\n## 读者\n\n<!-- 只有自己 / 团队 / 对外问答 -->\n\n## 边界\n\n- ${cfg.disclaimer}\n`);
 
-  writeText(path.join(dir, 'AGENTS.md'), `# AGENTS.md —— Jwiki 约定
-
-## 目录
-\`\`\`text
-raw/      不可变素材（id/hash/privacy 在 frontmatter）
-wiki/     编译页（每条结论挂来源 id）
-review/   待人工审核的素材（queue.json + pending/）
-maps/ entities/   总图与实体索引
-manifest.json     素材清单（工具维护）
-\`\`\`
-
-## 命令
-- 采集 \`node jwiki.mjs add <dir> <file> --title "…"\`
-- 定去向 \`node jwiki.mjs classify <dir> <id>\`（算置信度）
-- 批量 \`node jwiki.mjs plan <dir> --write-queue\`
-- 并入 \`node jwiki.mjs apply <dir> <id> --to <页名>\`
-- 检索 \`node jwiki.mjs query <dir> "问题"\`
-- 校验 \`node jwiki.mjs verify <dir>\`
-
-## 写作铁律
-1. 每条实质结论挂来源 id，来源必须在 manifest。
-2. 「」只放逐字原文；转述不加引号。
-3. 行内四档：\`extracted\` / \`inferred\` / \`unverified\` / \`conflict\`。
-4. privacy≠public 的素材不得入页。
-5. 页面骨架：${cfg.pageSections.join(' → ')}。
-6. 没依据写"待核实"，不要用通顺的话填满空白。
-
-## 路由（corpus.json.routing，三个维度不是百分制）
-- 归属 M ≥ ${cfg.routing.mMerge} 且有匹配页 → 可并入；其中 Δ < ${cfg.routing.dReuse} 只挂 sources 不重写正文
-- M < ${cfg.routing.mFloor} 且不构成主题簇 → 域外，直接归档
-- M < ${cfg.routing.mFloor} 但 Δ ≥ ${cfg.routing.dNew} 且簇 ≥ ${cfg.routing.minCluster} → 可新建维度
-- 其余 Δ ≥ ${cfg.routing.dReview} → 人工；否则归档
-- 门禁：隐私 / 损坏 / 冲突风险 / 可信度 C < ${cfg.routing.cMin} 一律人工
-
-## 免责
-${cfg.disclaimer}
-`);
+  writeText(path.join(dir, 'AGENTS.md'), renderAgentsMd(cfg, path.basename(dir)));
 
   writeText(path.join(dir, 'index.md'), `# ${cfg.name} · 总目录\n\n| 指标 | 数量 |\n| --- | --- |\n| 素材 | 0 |\n| 页面 | 0 |\n| 待审 | 0 |\n\n## 已完成页面\n\n## 待编译素材\n`);
   writeText(path.join(dir, 'log.md'), `# log.md —— 操作日志（只追加）\n\n## ${today()} · 初始化\n\n- profile: ${key}\n- 目录：raw / wiki / review / entities / maps\n`);
@@ -1268,6 +1376,31 @@ function cmdVerify(args) {
         || fs.existsSync(path.join(cfg.root, `${t}.md`))
         || fs.existsSync(path.join(cfg.root, 'wiki', `${t}.md`));
       if (!ok) errors.push(`${r}: 断链 [[${t}]]`);
+    }
+
+    // 骨架校验：按 type 检查必需小节（corpus.json.skeletonLevel 控制 off/warn/error）
+    // 只认 type，不靠"有没有引用"的启发式——否则刚起草、还没加引用的页面会被当成导航页漏检
+    const skLevel = cfg.skeletonLevel || 'off';
+    const pgType = (get('type') || '').trim();
+    // 只校验「wiki 下的内容页」：暂存页（待整合素材）用 record 形态，但骨架是清单+证据，不是 record 六节；
+    // 导航页在 maps/entities 下；private 索引页不对读者可见。这三类都跳过，否则会淹没真问题。
+    const inWiki = path.resolve(f).startsWith(path.resolve(cfg.root, 'wiki'));
+    const isStaging = path.basename(f, '.md').includes('·待整合素材');
+    const isPrivate = (get('status') || '').trim() === 'private';
+    // 拆页产物不适用完整骨架：子页（有 parent）是主题切面，父页（有「子页导航」）把边界/细节移走了
+    const isChildPage = Boolean((get('parent') || '').trim());
+    const isSplitParent = body.includes('## 子页导航');
+    if (skLevel !== 'off' && pgType && pgType !== 'map' && inWiki && !isStaging && !isPrivate && !isChildPage && !isSplitParent) {
+      const sk = (cfg.pageSkeletons || {})[pgType];
+      const report = (msg) => (skLevel === 'error' ? errors : warnings).push(msg);
+      if (!sk) report(`${r}: type=${pgType} 不在六类骨架中`);
+      else {
+        const heads = [...body.matchAll(/^##\s+(.+)$/gm)].map((m) => m[1].trim());
+        for (const sec of sk) {
+          const ok = heads.some((h) => sec.some((name) => h === name || h.startsWith(name)));
+          if (!ok) report(`${r}: 骨架缺「${sec[0]}」（type=${pgType}）`);
+        }
+      }
     }
 
     const lines = text.split('\n').length;
