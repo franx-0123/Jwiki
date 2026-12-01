@@ -86,7 +86,7 @@ function render(md, pageName) {
     const h = line.match(/^(#{1,6})\s+(.*)$/);
     if (h) {
       const lv = h[1].length, text = h[2].trim();
-      if (lv === 1) { out.push(`<h1>${inline(text)}</h1>`); i++; continue; }
+      if (lv === 1) { i++; continue; }   // 页面标题已由 .pagetitle 呈现，正文不再重复 H1
       if (lv <= 3) toc.push({ lv, text, id: anchorId(`${pageName}:${text}`) });
       out.push(`<h${lv} id="${anchorId(`${pageName}:${text}`)}">${inline(text)}</h${lv}>`);
       i++; continue;
@@ -128,7 +128,13 @@ function render(md, pageName) {
 }
 
 // ------------------------- 读取页面 -------------------------
-const docs = walk(path.join(dir, 'wiki')).map((f) => {
+// 排除：证据暂存页（未整合素材，不参与检索）与下划线开头的私有索引页
+const skipped = [];
+const docs = walk(path.join(dir, 'wiki')).filter((f) => {
+  const b = path.basename(f, '.md');
+  if (b.includes('·待整合素材') || b.startsWith('_')) { skipped.push(b); return false; }
+  return true;
+}).map((f) => {
   const raw = fs.readFileSync(f, 'utf8');
   const m = raw.match(/^---\n([\s\S]*?)\n---\n?/);
   const fm = m ? m[1] : '';
@@ -161,7 +167,7 @@ const pages = docs.map((d, idx) => {
   const { html, toc } = render(d.body, d.name);
   const prev = docs[idx - 1], next = docs[idx + 1];
   const tocHtml = toc.filter((t) => t.lv === 2).map((t, k) => `<a href="#${t.id}" class="toclink${k === 0 ? ' active' : ''}">${esc(t.text)}</a>`).join('');
-  return `<article class="page" id="doc-${anchorId(d.name)}" data-name="${esc(d.name)}">
+  return `<article class="page" id="doc-${anchorId(d.name)}" data-name="${esc(d.name)}" data-title="${esc(d.title)}">
     <div class="crumbs"><span>${esc(d.group)}</span><i>/</i><span class="cur">${esc(d.name)}</span></div>
     <h1 class="pagetitle">${esc(d.title)}</h1>
     <div class="metabar">
@@ -264,12 +270,32 @@ aside.toc .t{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:8px
 .toclink.active{color:var(--brand);border-left-color:var(--brand);background:var(--brand-soft);font-weight:600}
 .page{display:none;padding-bottom:40px}
 .page.active{display:block}
+#readall{border:1px solid var(--line);background:#fff;border-radius:6px;height:32px;padding:0 12px;font-size:13px;cursor:pointer;color:var(--sub);white-space:nowrap}
+#readall:hover{border-color:var(--brand);color:var(--brand)}
+#readall.on{background:var(--brand);border-color:var(--brand);color:#fff}
+/* 连续阅读：所有页面展开成一页，浏览器 Ctrl+F 可搜全库 */
+body.readall .page{display:block}
+body.readall .page:not(:first-child){margin-top:40px;padding-top:32px;border-top:1px solid var(--line)}
+body.readall aside.toc{display:none}
+body.readall .layout{grid-template-columns:250px minmax(0,1fr)}
+body.readall .pager{display:none}
+.page.filtered{display:none!important}
+@media print{
+  header,nav,aside.toc,.pager,#readall{display:none!important}
+  .layout{grid-template-columns:1fr!important;max-width:none!important}
+  .page{display:block!important;page-break-inside:auto}
+  .page+.page{page-break-before:always;border-top:0!important}
+  .metabar{border-bottom:1px solid #ccc}
+}
 @media (max-width:1200px){.layout{grid-template-columns:220px minmax(0,1fr)}aside.toc{display:none}}
 @media (max-width:860px){.layout{grid-template-columns:1fr}nav{display:none}}
 </style></head><body>
 <header>
   <div class="logo">${esc(path.basename(dir))}<span>${docs.length} 篇文档</span></div>
-  <div class="search"><input id="q" placeholder="搜索标题 / 关键词…"></div>
+  <div class="search">
+    <input id="q" placeholder="搜索标题 / 关键词 / 正文…">
+    <button id="readall" title="连续阅读：所有页面展开成一页，Ctrl+F 可搜全库">连续阅读</button>
+  </div>
 </header>
 <div class="layout">
   <nav>${tree}</nav>
@@ -279,16 +305,18 @@ aside.toc .t{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:8px
 <script>
 const pages=[...document.querySelectorAll('.page')];
 const navitems=[...document.querySelectorAll('.navitem')];
-let tocData={};
+// 正文纯文本缓存：用于全文搜索（标题/关键词/正文三者取并集）
+const pageText=new Map(pages.map(p=>[p.dataset.name,((p.querySelector('.content')||{textContent:''}).textContent||'').toLowerCase()]));
+const hitPage=(p,v)=>!v||p.dataset.name.toLowerCase().includes(v)||(p.dataset.title||'').toLowerCase().includes(v)||(pageText.get(p.dataset.name)||'').includes(v);
 function show(name){
-
   pages.forEach(p=>p.classList.toggle('active', p.dataset.name===name));
   navitems.forEach(a=>a.classList.toggle('active', a.dataset.key.split(' ')[0]===name));
   const cur=pages.find(p=>p.dataset.name===name);
   if(cur){
     const hs=[...cur.querySelectorAll('h2')];
     document.getElementById('tocbox').innerHTML=hs.map((h,i)=>'<a class="toclink'+(i===0?' active':'')+'" href="#'+h.id+'">'+h.textContent+'</a>').join('');
-    window.scrollTo({top:0});
+    if(document.body.classList.contains('readall')) cur.scrollIntoView({block:'start'});
+    else window.scrollTo({top:0});
   }
   location.hash='doc-'+hash(name);
 }
@@ -303,14 +331,37 @@ document.querySelectorAll('.navhead').forEach(b=>b.addEventListener('click',()=>
 }));
 document.getElementById('q').addEventListener('input',e=>{
   const v=e.target.value.trim().toLowerCase();
-  navitems.forEach(a=>{a.style.display=(!v||a.dataset.key.toLowerCase().includes(v))?'':'none'});
+  navitems.forEach(a=>{
+    const p=pages.find(x=>x.dataset.name===a.dataset.key.split(' ')[0]);
+    a.style.display=(!p||hitPage(p,v))?'':'none';
+  });
   document.querySelectorAll('.navgroup').forEach(g=>{
     const any=[...g.querySelectorAll('.navitem')].some(a=>a.style.display!=='none');
     g.style.display=any?'':'none';
   });
+  // 连续阅读模式下，同时过滤正文页面
+  if(document.body.classList.contains('readall')){
+    pages.forEach(p=>p.classList.toggle('filtered', !hitPage(p,v)));
+  }
+});
+document.getElementById('readall').addEventListener('click',()=>{
+  const on=!document.body.classList.contains('readall');
+  document.body.classList.toggle('readall',on);
+  const b=document.getElementById('readall');
+  b.classList.toggle('on',on);
+  b.textContent=on?'分页阅读':'连续阅读';
+  if(on){
+    document.getElementById('q').dispatchEvent(new Event('input'));
+  }else{
+    pages.forEach(p=>p.classList.remove('filtered'));
+    const cur=pages.find(p=>p.classList.contains('active'))||pages[0];
+    show(cur.dataset.name);
+  }
 });
 const m=location.hash.match(/^#doc-(.+)$/);
 show(m? (pages.find(p=>'doc-'+hash(p.dataset.name)===location.hash)?.dataset.name || pages[0].dataset.name) : pages[0].dataset.name);
+// 支持 ?readall=1 直接进入连续阅读（便于分享/打印）
+if(location.search.includes('readall')) document.getElementById('readall').click();
 document.addEventListener('scroll',()=>{
   const cur=pages.find(p=>p.classList.contains('active'));if(!cur)return;
   const links=[...document.querySelectorAll('.toclink')];
@@ -323,4 +374,5 @@ document.addEventListener('scroll',()=>{
 fs.writeFileSync(OUT, html, 'utf8');
 console.log(`已生成：${OUT}`);
 console.log(`页面 ${docs.length} 篇 · ${groups.length} 个分组 · ${docs.reduce((s, d) => s + d.sources.length, 0)} 处来源`);
+if (skipped.length) console.log(`已排除 ${skipped.length} 个非阅读页（暂存页 / 私有索引）`);
 console.log(`大小：${(fs.statSync(OUT).size / 1024).toFixed(0)} KB`);

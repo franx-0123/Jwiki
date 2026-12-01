@@ -43,7 +43,7 @@ for (const rel of [...docFiles, ...docAssets]) {
 
 const repoDir = path.join(REPO, 'tools', 'jwiki');
 for (const name of fs.readdirSync(HERE)) {
-  if (!name.endsWith('.mjs') && !name.endsWith('.html')) continue;
+  if (!name.endsWith('.mjs') && !name.endsWith('.html') && name !== 'README.md') continue;
   if (name.startsWith('_')) { skipped++; continue; }          // 一次性脚本不发布
   if (!allowExtra.has(name)) { skipped++; continue; }         // 不在白名单的不发布
   fs.mkdirSync(repoDir, { recursive: true });
