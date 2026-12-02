@@ -24,7 +24,16 @@ let html = fs.readFileSync(tmpHtml, 'utf8');
 html = html.replace('"edges":', '"live":true,"edges":');   // meta.live = true
 fs.rmSync(tmpHtml, { force: true });
 
-// 2) /query：跑真实检索，返回 pages/evidence/分数
+// 2) /query：跑真实检索 + 取答案，返回 pages/evidence/分数/答案文本
+const GEN = path.join(HERE, 'gen-answers.mjs');
+function runAnswer(q) {
+  try {
+    const out = execFileSync(process.execPath, [GEN, ROOT, '--ask', q],
+      { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    const r = JSON.parse(out);
+    return { text: r.答案 || '', can: Boolean(r.可回答), reason: r.原因 || '', cites: r.引用数 || 0 };
+  } catch { return null; }
+}
 function runQuery(q) {
   const out = execFileSync(process.execPath, [CTL, 'query', ROOT, q, '--k', '6'],
     { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
@@ -34,6 +43,7 @@ function runQuery(q) {
     totalHits: r.totalHits, maxHk: r.maxHk, maxStrongHk: r.maxStrongHk,
     pages: (r.pages || []).map((p) => ({ id: p.id, score: p.score, hk: p.hk, strongHk: p.strongHk })),
     evidence: (r.evidence || []).map((e) => ({ id: e.id, score: e.score })),
+    answer: runAnswer(q),
   };
 }
 

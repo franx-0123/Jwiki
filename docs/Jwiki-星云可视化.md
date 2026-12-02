@@ -135,7 +135,6 @@ replay[]  { q, ts, sufficient, candidates, pages[], evidence[] }   ← 来自检
 ---
 
 ## 8. 三种入口（集成）
-
 | 入口 | 用法 | 实测 |
 | --- | --- | --- |
 | CLI | `node jwiki.mjs nebula <库> [--out f.html] [--name 名称]` | 804 节点库导出 271 KB |
@@ -156,3 +155,13 @@ replay[]  { q, ts, sufficient, candidates, pages[], evidence[] }   ← 来自检
 | 后台暂停 | `document.hidden` 时跳过渲染 | 切到后台标签页不再烧 CPU |
 
 `?perf=1` 会在标题下显示每帧耗时（注意：headless 浏览器的虚拟时钟会冻结 `performance.now()`，需在真实浏览器里看这个数字）。
+
+## 10. 答案面板（不只是看路径，也要看结论）
+
+星云最初只画检索路径，用户会问"那我到底得到了什么答案"。现在：
+
+- **导出时**调用 `gen-answers.mjs --ask "<问题>"`，把答案文本、引用数、原因嵌进 `queries[].answer`；
+- **ASSEMBLE 阶段结束时**，右侧弹出答案面板：可回答/无法回答徽章、`「」`原文高亮、`（Qxxx）`编号彩色、底部引用数与判定原因；
+- **实时模式**下 `GET /query` 也会跑一次 `gen-answers`，把答案一并返回。
+
+答案面板与节点详情面板共用右侧区域（点节点看详情、点 × 关闭答案）。

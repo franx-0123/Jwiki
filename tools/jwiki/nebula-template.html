@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>jwiki · 蜘蛛检索（3D）</title>
+<title>jwiki · 三维星云检索</title>
 <style>
   :root{
     --bg:#04060a; --ink:#dfeaf7; --dim:#5d7a99;
@@ -72,6 +72,25 @@
     border:1px solid rgba(94,234,212,.24);border-radius:6px;background:rgba(5,10,16,.94);
     box-shadow:0 16px 44px rgba(0,0,0,.6)}
   .inspector.on{display:block}
+
+  /* 答案面板：检索跑完后在右侧显示"到底答了什么" */
+  .answer{position:fixed;right:18px;top:82px;width:330px;max-height:calc(100vh - 250px);z-index:14;display:none;
+    flex-direction:column;border:1px solid rgba(255,209,102,.30);border-radius:7px;
+    background:rgba(6,11,17,.95);box-shadow:0 18px 48px rgba(0,0,0,.6);overflow:hidden}
+  .answer.on{display:flex}
+  .answer .ah{display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:9px;letter-spacing:.18em;
+    color:#8a7440;border-bottom:1px solid rgba(255,209,102,.16)}
+  .answer .ah b{color:var(--gold);font-weight:600}
+  .answer .flag{margin-left:auto;font-size:9px;letter-spacing:.06em;padding:1px 7px;border-radius:3px}
+  .answer .flag.ok{color:#0b2a1e;background:#6ee7b7}
+  .answer .flag.no{color:#2a0b12;background:#fda4af}
+  .answer .x{cursor:pointer;color:#4d6b86;font-size:14px;line-height:1;padding:0 2px}
+  .answer .aq{padding:8px 12px 4px;font-size:12px;color:#eaf6ff;font-weight:600;word-break:break-word}
+  .answer .abody{padding:2px 12px 8px;overflow-y:auto;font-size:11px;line-height:1.72;color:#b9d4ee}
+  .answer .abody p{margin:0 0 7px}
+  .answer .abody em{font-style:normal;color:#7fe8d6;background:rgba(94,234,212,.08);border-radius:2px;padding:0 2px}
+  .answer .abody i{font-style:normal;color:#ffb3d4;font-family:ui-monospace,Consolas,monospace;font-size:10px}
+  .answer .ameta{padding:6px 12px 9px;font-size:9px;color:#4d6b86;border-top:1px solid rgba(255,209,102,.12)}
   .inspector .ih{display:flex;align-items:center;gap:8px;font-size:9px;letter-spacing:.18em;color:#4d6b86}
   .inspector .ih b{color:var(--cy);font-weight:600}
   .inspector .x{margin-left:auto;cursor:pointer;color:#4d6b86;font-size:14px;line-height:1}
@@ -95,15 +114,15 @@
     <span>JWIKI <b id="m-name">—</b></span><span class="sep">|</span>
     <span>DOMAINS <b id="m-dom">0</b></span><span>PAGES <b id="m-pages">0</b></span>
     <span>SOURCES <b id="m-raws">0</b></span><span>EDGES <b id="m-edges">0</b></span>
-    <span>LEGS <b>8</b></span>
+    <span>CORE <b>1</b></span>
     <span class="right" id="m-mode">STATIC · PRELOADED</span>
   </div>
   <div class="stages" id="stages"></div>
 </div>
 
 <div class="headline">
-  <h1>SPIDER RETRIEVAL</h1>
-  <div class="sub" id="hl">三维星云 · 蜘蛛沿检索路径爬行</div>
+  <h1>RETRIEVAL NEBULA</h1>
+  <div class="sub" id="hl">三维星云 · 触须沿检索路径伸展</div>
 </div>
 
 <div class="inspector" id="insp">
@@ -114,8 +133,15 @@
   <div class="tags" id="i-tags"></div>
 </div>
 
+<div class="answer" id="answer">
+  <div class="ah"><b>ANSWER</b><span id="ans-flag" class="flag"></span><span class="x" id="ans-x">×</span></div>
+  <div class="aq" id="ans-q">—</div>
+  <div class="abody" id="ans-body"></div>
+  <div class="ameta" id="ans-meta"></div>
+</div>
+
 <div class="legend">
-  <div><span class="k" style="background:#5eead4"></span>蜘蛛（头胸 + 8 腿）</div>
+  <div><span class="k" style="background:#5eead4"></span>核心 / 触须</div>
   <div><span class="k" style="background:#eaf6ff"></span>页面</div>
   <div><span class="k" style="background:#4a7ba8"></span>素材（星云）</div>
   <div><span class="k" style="background:#ff4d9d"></span>本次命中</div>
@@ -124,7 +150,7 @@
 
 <div class="console">
   <div class="qbox">
-    <input id="q" autocomplete="off" placeholder="输入问题，看蜘蛛爬过去…" />
+    <input id="q" autocomplete="off" placeholder="输入问题，看检索路径如何展开…" />
     <button id="go">检索</button>
     <span class="live" id="live"></span>
   </div>
@@ -142,6 +168,10 @@
 <script>
 (() => {
   const DATA = JSON.parse(document.getElementById('data').textContent);
+  // 运行时错误直接写进 title，方便无头环境排查（也便于用户反馈问题时截图）
+  window.addEventListener('error', (e) => {
+    document.title = `JS ERROR: ${e.message || ''} @line ${e.lineno || '?'}`;
+  });
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d', { alpha: false });
 
@@ -237,32 +267,11 @@
     };
   });
 
-  // ---------- 蜘蛛：身体 + 8 条两段腿 ----------
-  const LEGS = 8;
-  const BASE_ANG = [-2.36, -1.94, -1.52, -1.10, 1.10, 1.52, 1.94, 2.36];   // 8 条腿的固定方向（屏幕角）
-  const legs = Array.from({ length: LEGS }, (_, i) => ({
-    side: i < 4 ? -1 : 1,
-    idx: i % 4,
-    target: null,
-    stretch: 0,
-    goal: 0,
-    delay: 0,
-  }));
-  let bodyDip = 0, bodyTurn = 0, ffTarget = 0, ffSnap = false;
-  let zOrder = null, zFrame = 0;
-  const pn = new Map();
-  let perfOn = location.search.includes('perf'), perfMs = 0;
-
-  // 腿的"膝"位置：把腿根→目标分成两段，关节点偏离连线（形成蜘蛛的弯折）
-  function legJoint(root, tip, sideSign, kneeOut) {
-    const mx = (root.x + tip.x) / 2, my = (root.y + tip.y) / 2;
-    const dx = tip.x - root.x, dy = tip.y - root.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len, ny = dx / len;
-    return { x: mx + nx * kneeOut * sideSign, y: my + ny * kneeOut * sideSign };
-  }
-
   // ---------- 动画状态 ----------
+  let bodyDip = 0, bodyTurn = 0, ffTarget = 0, ffSnap = false;   // ffTarget/ffSnap 用于截图快进
+  let zOrder = null, zFrame = 0;                                  // 深度排序缓存（相机静止时复用）
+  const pn = new Map();                                           // 每帧节点投影结果
+  let perfOn = location.search.includes('perf'), perfMs = 0;      // ?perf=1 性能计数
   const ripples = [];
   const flyers = [];                 // 核心 → 目标 的信号
   const timeline = [];
@@ -385,7 +394,7 @@
       at(900, () => setStage(2, 70));
       at(1250, () => { setStage(2, 100); pushLog(`<i>rerank</i> Top-${pages.length}`); });
       at(1380, () => { setStage(3, 100); pushLog(q.sufficient ? '<i>reject</i> 放行' : '<b>reject</b> 拒答'); });
-      at(1520, () => { setStage(4, 100); pushLog(`<i>assemble</i> ${pages.length} 页 / ${(q.evidence || []).length} 证据`); });
+      at(1520, () => { setStage(4, 100); pushLog(`<i>assemble</i> ${pages.length} 页 / ${(q.evidence || []).length} 证据`); showAnswer(q); });
       at(1750, () => renderCounters());
     }, 300);
   }
@@ -418,17 +427,36 @@
         pages: (j.pages || []).map((p) => ({ id: p.id || p.name, score: p.score || 0, hk: p.hk || 0, strongHk: p.strongHk || 0 })),
         evidence: (j.evidence || []).map((e) => ({ id: e.id })),
         candidates: j.totalHits || 0,
+        answer: j.answer || null,
       });
     } catch (e) {
       pushLog(`<b>live error</b> ${esc(String(e.message || e).slice(0, 60))}`);
     }
   }
 
+  // ---------- 答案面板：检索跑完后显示"到底答了什么" ----------
+  const ansEl = document.getElementById('answer');
+  function showAnswer(q) {
+    const a = q && q.answer;
+    if (!a || !a.text) { ansEl.classList.remove('on'); return; }
+    document.getElementById('ans-q').textContent = q.q;
+    const flag = document.getElementById('ans-flag');
+    flag.textContent = a.can ? '可回答' : '无法回答';
+    flag.className = 'flag ' + (a.can ? 'ok' : 'no');
+    document.getElementById('ans-body').innerHTML = String(a.text).split('\n').filter(Boolean).map((line) =>
+      `<p>${esc(line)
+        .replace(/「([^」]*)」/g, '<em>「$1」</em>')
+        .replace(/(（[A-Za-z]+\d+[^）]*）)/g, '<i>$1</i>')}</p>`).join('');
+    document.getElementById('ans-meta').textContent = `${a.cites} 条引用 · ${a.reason}`;
+    ansEl.classList.add('on');
+  }
+  document.getElementById('ans-x').onclick = () => ansEl.classList.remove('on');
+
   // ---------- 仪表 ----------
   function renderCounters() {
     document.getElementById('d-counters').innerHTML = `
       <div class="kv"><span>nodes read</span><i>${readNodes}</i></div>
-      <div class="kv"><span>legs</span><i>${LEGS}</i></div>
+      <div class="kv"><span>core</span><i>1</i></div>
       <div class="kv"><span>edges lit</span><i>${edges.filter((e) => e.hit).length}</i></div>
       <div class="kv"><span>candidates</span><i>${(curQuery && curQuery.candidates) || '-'}</i></div>
       <div class="kv"><span>reserved</span><i>${curQuery ? ((curQuery.evidence || []).length + ' ev') : '-'}</i></div>`;
@@ -868,8 +896,7 @@
   }
   if (location.search.includes('debug')) {
     setInterval(() => {
-      const hp = legs.filter((l) => l.stretch > .5).length;
-      document.getElementById('hl').textContent = `DEBUG legs=${hp} yaw=${yaw.toFixed(2)} pitch=${pitch.toFixed(2)} zoom=${zoom.toFixed(2)}`;
+      document.getElementById('hl').textContent = `DEBUG yaw=${yaw.toFixed(2)} pitch=${pitch.toFixed(2)} zoom=${zoom.toFixed(2)} pan=${pan.x.toFixed(0)},${pan.y.toFixed(0)}`;
     }, 200);
   }
   if (DATA.queries && DATA.queries[0]) {

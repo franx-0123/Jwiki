@@ -168,6 +168,15 @@ for (const r of raws) {
 }
 
 // ---------- 预置查询：跑真实检索 ----------
+// gen-answers 用来拿"答案文本"（星云里点完路径要能看到答案，而不是只有节点亮起）
+const GEN = path.join(path.dirname(CTL), 'gen-answers.mjs');
+function genAnswer(q) {
+  try {
+    const r = JSON.parse(execFileSync(process.execPath, [GEN, dir, '--ask', q], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
+    return { text: r.答案 || '', can: Boolean(r.可回答), reason: r.原因 || '', cites: r.引用数 || 0 };
+  } catch { return null; }
+}
+
 const defaultQ = ['深睡怎么变多', '肚子上的肉怎么减', '艾灸后起泡正常吗', '血脂高怎么办', '皮质醇高怎么办'];
 const qs = (opt.queries ? String(opt.queries).split('|') : defaultQ).filter(Boolean);
 const queries = [];
@@ -180,6 +189,7 @@ for (const q of qs) {
       why: r.sufficientWhy,
       pages: (r.pages || []).map((h) => ({ id: h.id, score: +(h.score || 0).toFixed(2), hk: h.hk || 0, strongHk: h.strongHk || 0 })),
       evidence: (r.evidence || []).map((h) => ({ id: h.id })),
+      answer: genAnswer(q),
     });
   } catch (e) {
     queries.push({ q, error: String(e.message || e).slice(0, 120) });
