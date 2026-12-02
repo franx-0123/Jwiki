@@ -177,7 +177,24 @@ function genAnswer(q) {
   } catch { return null; }
 }
 
-const defaultQ = ['深睡怎么变多', '肚子上的肉怎么减', '艾灸后起泡正常吗', '血脂高怎么办', '皮质醇高怎么办'];
+// 默认查询从当前库派生：优先评测集（真实问题），其次按来源数取页面标题。
+// 不再硬编码任何示例问题，避免把某个库的内容带进另一个库。
+function defaultQueries() {
+  const suite = ['review/检索评测集.json', 'review/评测集.json', 'review/评测集-难例.json']
+    .map((x) => path.join(dir, x)).find((f) => fs.existsSync(f));
+  if (suite) {
+    try {
+      const cases = (JSON.parse(fs.readFileSync(suite, 'utf8')).cases || []);
+      const spoken = cases.filter((c) => c.expect && !Array.isArray(c.expects) && /spoken|anchored/.test(c.kind || '')).map((c) => c.q);
+      const any = cases.filter((c) => c.expect && !Array.isArray(c.expects)).map((c) => c.q);
+      const qs = spoken.length ? spoken : any;
+      if (qs.length) return [...new Set(qs)].slice(0, 5);
+    } catch { /* 损坏就退回页面标题 */ }
+  }
+  const sorted = [...pages].sort((a, b) => b.sources.length - a.sources.length);
+  return sorted.slice(0, 5).map((p) => p.title);
+}
+const defaultQ = defaultQueries();
 const qs = (opt.queries ? String(opt.queries).split('|') : defaultQ).filter(Boolean);
 const queries = [];
 for (const q of qs) {

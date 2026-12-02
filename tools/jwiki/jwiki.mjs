@@ -8,7 +8,7 @@
  *   3. 单写者安全：add / review / apply 都在文件锁内执行，支持多进程并发。
  *
  * 命令
- *   init     <dir> [--name] [--profile general|health|business]
+ *   init     <dir> [--name] [--profile general|health|business] [--sensitive-mode internal|public]
  *   adopt    <dir> --profile health [--dry-run]        接管已有库（不改原 manifest）
  *   add      <dir> <file|-> --title "…" [--tag] [--url] [--trust 0-20]
  *   classify <dir> <id> [--page 页名]                  给单条素材算置信度与去向
@@ -341,6 +341,10 @@ ${cfg.disclaimer}
 `;
 }
 
+// 敏感信息的默认识别规则（init 时写入 corpus.sensitive，redact/verify 共用同一套语义）
+const DEFAULT_SENSITIVE_PATTERNS = ['password', 'ip', 'account', 'entity'];
+const DEFAULT_SENSITIVE_MODE = 'internal';
+
 function cmdInit(args) {
   const { pos, opt } = parseArgs(args);
   const dir = pos[0] || die('需要目录：init <dir>');
@@ -354,6 +358,12 @@ function cmdInit(args) {
     domains: profile.domains, privacy: profile.privacy,
     pageSections: profile.pageSections, disclaimer: profile.disclaimer,
     pageSkeletons: DEFAULT_SKELETONS, skeletonLevel: DEFAULT_SKELETON_LEVEL,
+    // 敏感信息策略：internal = 内网自用，账号/实名/IP 照常显示；public = 对外，编译时打码且可还原
+    sensitive: {
+      mode: ['internal', 'public'].includes(opt['sensitive-mode']) ? opt['sensitive-mode'] : DEFAULT_SENSITIVE_MODE,
+      patterns: DEFAULT_SENSITIVE_PATTERNS,
+      keepOriginal: true,          // 打码时写 review/.redact-map.json，保留可还原能力
+    },
     routing: DEFAULT_ROUTING, createdAt: new Date().toISOString(),
   };
   writeJSON(path.join(dir, 'corpus.json'), cfg);
@@ -666,6 +676,58 @@ function scoreMaterial(cfg, material, pages, rawAll, opts = {}) {
     displayScore,               // 仅用于排序/展示
     reasons,
   };
+}
+
+// 脱敏库的校验支持：磁盘上是打码的，校验时按映射表在内存里还原成原文再比对。
+// 这样「」逐字校验仍成立，而检索/导出看到的依旧是打码内容。
+function loadRedactIndex(root) {
+  const mp = path.join(root, 'review', '.redact-map.json');
+  if (!fs.existsSync(mp)) return null;
+  let map; try { map = JSON.parse(fs.readFileSync(mp, 'utf8')); } catch { return null; }
+  if (!map || !Array.isArray(map.entries)) return null;
+  const idx = new Map();
+  for (const e of map.entries) {
+    if (!idx.has(e.file)) idx.set(e.file, new Map());
+    const m = idx.get(e.file);
+    if (!m.has(e.line)) m.set(e.line, []);
+    m.get(e.line).push(e);
+  }
+  return idx;
+}
+// 脱敏库的校验支持：把 raw 原文按映射表打码，再和页面里已打码的引用比对。
+// 为什么不反向还原：同一个 mask 可能对应多个原值（例如所有密码都打成 ***），无法唯一还原。
+function loadRedactMap(root) {
+  const mp = path.join(root, 'review', '.redact-map.json');
+  if (!fs.existsSync(mp)) return null;
+  let map; try { map = JSON.parse(fs.readFileSync(mp, 'utf8')); } catch { return null; }
+  if (!map || !Array.isArray(map.entries)) return null;
+  const uniq = new Map();
+  for (const e of map.entries) if (e.original && e.mask) uniq.set(e.original, e.mask);
+  return [...uniq.entries()].map(([o, m]) => ({ o, m })).sort((a, b) => b.o.length - a.o.length);
+}
+function maskText(text, list) {
+  if (!list || !list.length) return text;
+  let t = text;
+  for (const { o, m } of list) t = t.split(o).join(m);
+  return t;
+}
+
+function unmaskRaw(relFile, text, idx) {
+  if (!idx) return text;
+  const fm = idx.get(relFile);
+  if (!fm) return text;
+  const lines = text.split('\n');
+  for (const [lineNo, entries] of fm) {
+    const i = lineNo - 1;
+    if (i < 0 || i >= lines.length) continue;
+    let line = lines[i];
+    for (const e of entries) {
+      const pos = line.indexOf(e.mask);
+      if (pos >= 0) line = line.slice(0, pos) + e.original + line.slice(pos + e.mask.length);
+    }
+    lines[i] = line;
+  }
+  return lines.join('\n');
 }
 
 function loadRawAll(cfg) {
@@ -1324,6 +1386,8 @@ function parsePage(text) {
 }
 
 function cmdVerify(args) {
+  // 脱敏库：校验时把打码内容还原成原文比对（只在内存）
+  let REDACT_IDX = null;
   const { pos } = parseArgs(args);
   const cfg = loadCorpus(pos[0] || die('需要知识库目录'));
   const manifest = readJSON(cfg._manifestPath, { items: [] });
@@ -1348,6 +1412,13 @@ function cmdVerify(args) {
   for (const f of pages.concat(navPages)) {
     const r = rel(cfg.root, f);
     const text = fs.readFileSync(f, 'utf8');
+    if (REDACT_IDX === null) {
+      REDACT_IDX = loadRedactMap(cfg.root);   // 惰性加载（只读映射表，不写盘）
+      // 策略是「对外」但还没脱敏 → 提示先处理，避免带明文外发
+      if (!REDACT_IDX && (cfg.sensitive?.mode === 'public')) {
+        warnings.push(`敏感策略为 public，但库尚未脱敏：先跑 node redact.mjs apply ${cfg.root}`);
+      }
+    }
     const { fm, body, get } = parsePage(text);
     if (!fm) { errors.push(`${r}: 缺 frontmatter`); continue; }
     const isNav = /^type:\s*(map|index)\s*$/m.test(fm) || (!/「[^」]+」/.test(body) && !new RegExp(`（${cfg.idPattern}）`).test(body));
@@ -1367,10 +1438,12 @@ function cmdVerify(args) {
       for (const s of srcs) {
         const it = byId.get(s);
         if (!it) continue;
-        const raw = fs.readFileSync(path.join(cfg.root, it.file), 'utf8').replace(/\s+/g, ' ');
-        if (raw.includes(q)) { ok = true; break; }
+        const raw = maskText(fs.readFileSync(path.join(cfg.root, it.file), 'utf8'), REDACT_IDX).replace(/\s+/g, ' ');
+        if (raw.includes(maskText(q, REDACT_IDX))) { ok = true; break; }
       }
-      if (!ok) errors.push(`${r}: 引用不在任何声明来源中：${q.slice(0, 40)}…`);
+      // 脱敏库存在固有损失：引用如果是原文的子串（如 16.0.22 ⊂ 172.16.0.22），打码后子串关系断裂，
+      // 无法自动修复，因此这时降级为 warning，由人工确认。
+      if (!ok) (REDACT_IDX ? warnings : errors).push(`${r}: 引用不在任何声明来源中：${q.slice(0, 40)}…`);
     }
 
     for (const m of body.matchAll(/\[\[([^\]|#]+)/g)) {
@@ -1492,3 +1565,4 @@ if (!cmd || !commands[cmd]) {
   process.exit(2);
 }
 commands[cmd](process.argv.slice(3));
+

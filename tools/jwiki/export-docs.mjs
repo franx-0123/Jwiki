@@ -127,6 +127,8 @@ function render(md, pageName) {
       buf.push(lines[i]); i++;
     }
     if (buf.length) out.push(`<p>${inline(buf.join(' '))}</p>`);
+    // 兜底：无法归类的行（例如孤立表格行、仅含 | 的行）也必须消费掉，否则 i 不前进会死循环
+    else { out.push(`<p>${inline(line)}</p>`); i++; }
   }
   if (inFence) out.push(`<pre class="code"><code>${esc(fenceBuf.join('\n'))}</code></pre>`);
   return { html: out.join('\n'), toc };
