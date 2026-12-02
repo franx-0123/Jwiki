@@ -19,6 +19,10 @@ const SRC = path.resolve(src), DST = path.resolve(dst);
 // --pages 0 / 省略 = 全选所有合格页面（推荐：断链最少，效果最完整）
 const MAX_PAGES = opt.pages === undefined ? Infinity : (Number(opt.pages) || Infinity);
 const NAME = opt.name || `${path.basename(SRC)} 示例`;
+// --exclude "备孕生殖,商业团队" 按域目录名排除；--exclude-match "备孕|生殖" 按页面标题正则排除
+const EXCLUDE_DIRS = new Set(String(opt.exclude || '').split(',').map((s) => s.trim()).filter(Boolean));
+const EXCLUDE_RE = opt['exclude-match'] ? new RegExp(String(opt['exclude-match'])) : null;
+const excluded = (p) => EXCLUDE_DIRS.has(p.dir) || (EXCLUDE_RE && EXCLUDE_RE.test(p.title + ' ' + p.name));
 
 const readJSON = (p, fb) => (fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : fb);
 const writeJSON = (p, o) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(o, null, 2) + '\n', 'utf8'); };
@@ -70,8 +74,9 @@ for (const d of dirs) {
   const list = byDir.get(d).slice().sort((a, b) => b.sources.length - a.sources.length); // 取引用多的页更有内容
   chosen.push(...list.slice(0, perDir));
 }
-const picked = chosen.slice(0, MAX_PAGES);
-console.log(`选中页面 ${picked.length}，覆盖 ${new Set(picked.map((p) => p.dir)).size} 个域`);
+const picked = chosen.slice(0, MAX_PAGES).filter((p) => !excluded(p));
+const dropped = chosen.slice(0, MAX_PAGES).length - picked.length;
+console.log(`选中页面 ${picked.length}，覆盖 ${new Set(picked.map((p) => p.dir)).size} 个域${dropped ? `（按排除规则去掉 ${dropped} 页）` : ''}`);
 // ---------- 3. 素材：被选中页面引用的 public 素材 ----------
 const needIds = new Set();
 for (const p of picked) for (const s of p.sources) needIds.add(s);
