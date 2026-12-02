@@ -12,6 +12,7 @@
  *   POST /review    {action:"approve"|"reject", id, page?, reason?}
  *   POST /verify    {}                                            → {pass, errors[], warnings[]}
  *   GET  /status                                                  → 规模与覆盖
+ *   GET  /nebula                                                  → 星云检索可视化 HTML（?name= 标题）
  *
  * 多用户并发：所有写操作在 CLI 内走文件锁，服务本身无状态。
  */
@@ -34,6 +35,7 @@ const opt = {};
 for (let i = 1; i < argv.length; i++) if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i];
 const PORT = Number(opt.port || 7788);
 const TOKEN = opt.token || '';
+let nebulaCache = { key: '', at: 0, html: '' };   // /nebula 生成较慢，缓存 60 秒
 
 function ctl(args) {
   return run(process.execPath, [CTL, ...args], { maxBuffer: 64 * 1024 * 1024 })
@@ -122,7 +124,25 @@ const server = http.createServer(async (req, res) => {
       const r = await ctl(['status', corpus]);
       try { return json(res, 200, JSON.parse(r.out)); } catch { return json(res, 500, { error: 'parse failed' }); }
     }
-    return json(res, 404, { error: 'not found', routes: ['POST /add', '/query', '/classify', '/plan', '/apply', '/review', '/verify', 'GET /status'] });
+    // 星云检索可视化：浏览器直接打开 /nebula 就能看；?name= 可指定标题
+    if (req.method === 'GET' && url.pathname === '/nebula') {
+      const name = url.searchParams.get('name') || '';
+      const key = `${corpus}|${name}`;
+      if (nebulaCache.key === key && Date.now() - nebulaCache.at < 60_000) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+        return res.end(nebulaCache.html);
+      }
+      const out = path.join(os.tmpdir(), `jwiki-nebula-${process.pid}.html`);
+      const a = [path.join(HERE, 'export-nebula.mjs'), corpus, '--out', out];
+      if (name) a.push('--name', name);
+      await run(process.execPath, a, { maxBuffer: 64 * 1024 * 1024 });
+      const html = fs.readFileSync(out, 'utf8');
+      try { fs.unlinkSync(out); } catch {}
+      nebulaCache = { key, at: Date.now(), html };
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+      return res.end(html);
+    }
+    return json(res, 404, { error: 'not found', routes: ['POST /add', '/query', '/classify', '/plan', '/apply', '/review', '/verify', 'GET /status', 'GET /nebula'] });
   } catch (e) {
     return json(res, 500, { error: String(e.message || e) });
   }

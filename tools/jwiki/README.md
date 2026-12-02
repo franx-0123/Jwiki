@@ -91,3 +91,21 @@ node jwiki-server.mjs /path/to/kb --port 7788 [--token xxx]
 ## 演示库
 
 `demo-corpus/` 是一个可删的跨领域示例（健康 + 商业 + 工程碎片混在同一库）。
+
+## 星云可视化：三种入口
+
+| 入口 | 用法 | 适合 |
+| --- | --- | --- |
+| CLI | `node jwiki.mjs nebula <库> [--out 文件] [--name 名称]` | 本地出单文件 HTML |
+| HTTP | `node jwiki-server.mjs <库>` 后打开 `GET /nebula` | 浏览器直接看（60s 缓存） |
+| MCP | 工具 `kb_nebula`（参数 out / name） | 其他 AI 代理调用 |
+| 实时 | `node nebula-live.mjs <库> --port 7788` | 任意问题走真实检索 |
+
+## 从真实库生成示例库
+
+```bash
+node make-sample-kb.mjs <源库> <目标目录> [--pages N] [--name 名称]
+```
+
+只保留 `privacy = public` 的素材与页面；指向未收录页的双链自动改写为「待建：」，产物可直接跑 `verify` / `export-docs` / `nebula`。
+用途：把「代码 + 一套能跑的样例」一起交付，别人能完整复刻页面结构、全库文档版与星云效果。

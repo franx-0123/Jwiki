@@ -20,11 +20,14 @@
  *   list     <dir> [--privacy …]
  *   status   <dir>
  *   verify   <dir>
+ *   nebula   <dir> [--out 文件] [--name 名称] [--queries "a|b"]   导出星云检索可视化（单文件 HTML）
  */
 import fs from 'node:fs';
 import v8 from 'node:v8';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 // ---------------------------------------------------------------- 基础
 const die = (m) => { console.error(`错误：${m}`); process.exit(2); };
@@ -1456,11 +1459,29 @@ function cmdStale(args) {
   }, null, 2));
 }
 
+// ---------------------------------------------------------------- nebula
+// 星云检索可视化：把库导出成一个自包含 HTML（节点/边/预置查询，可拖拽旋转、缩放看细节）。
+// 实现在 export-nebula.mjs，这里只做参数转发，保证「一条命令出图」。
+function cmdNebula(args) {
+  const { pos, opt } = parseArgs(args);
+  const dir = pos[0] || die('用法: node jwiki.mjs nebula <库> [--out 文件] [--name 名称] [--queries "a|b"]');
+  if (!fs.existsSync(path.join(dir, 'corpus.json'))) die(`不是知识库：${dir}`);
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const out = opt.out || path.join(dir, 'review', '星云.html');
+  fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+  const a = [path.join(here, 'export-nebula.mjs'), dir, '--out', out];
+  if (opt.name) a.push('--name', String(opt.name));
+  if (opt.queries) a.push('--queries', String(opt.queries));
+  const r = spawnSync(process.execPath, a, { stdio: 'inherit' });
+  process.exit(r.status ?? 0);
+}
+
 // ---------------------------------------------------------------- main
 const commands = {
   init: cmdInit, adopt: cmdAdopt, add: cmdAdd, classify: cmdClassify, plan: cmdPlan,
   review: cmdReview, apply: cmdApply, list: cmdList, status: cmdStatus,
   query: cmdQuery, read: cmdRead, verify: cmdVerify, stale: cmdStale, serve: cmdServe,
+  nebula: cmdNebula,
 };
 const { pos } = parseArgs(process.argv.slice(2));
 const cmd = pos[0];

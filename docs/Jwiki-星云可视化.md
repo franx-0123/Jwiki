@@ -131,3 +131,28 @@ replay[]  { q, ts, sufficient, candidates, pages[], evidence[] }   ← 来自检
 - 域大字与页面标签仍可能局部重叠。
 - 只渲染 `privacy = public` 的素材。
 - `nebula-demo.html` 内嵌真实页面名与素材标题，属语料衍生内容——**不要提交到公开仓库**（`sync-to-repo.mjs` 已排除）。
+
+---
+
+## 8. 三种入口（集成）
+
+| 入口 | 用法 | 实测 |
+| --- | --- | --- |
+| CLI | `node jwiki.mjs nebula <库> [--out f.html] [--name 名称]` | 804 节点库导出 271 KB |
+| HTTP | `node jwiki-server.mjs <库>` → `GET /nebula[?name=]` | 首次 1.6s，命中缓存 0.01s |
+| MCP | 工具 `kb_nebula`（参数 `out` / `name`），返回文件路径 | 复用 CLI，返回路径与提示 |
+
+## 9. 性能优化（已落地）
+
+804 节点 / 891 边规模下，原实现有 6 处明显开销，全部已处理：
+
+| 优化 | 做法 | 收益 |
+| --- | --- | --- |
+| 三角函数缓存 | yaw/pitch 的 sin/cos 每帧只算一次，`proj` 内复用 | 原来每次 proj 4 次 trig，每帧 1400+ 次 |
+| 深度排序降频 | 相机静止时每 6 帧重排一次，移动中立即重排 | 省掉 800 节点 × 每帧的 O(n log n) |
+| 冷边批量合并 | 未命中边按 tree/link/source 合并成 3 条 path | 891 次独立 stroke → 约 10 次 |
+| 视口裁剪 | 两端出屏的边、出屏的点直接跳过 | 放大时绘制量降到可见部分 |
+| 文本宽度缓存 | `measureText` 结果按 (font,text) 缓存 | 标签/编号每帧几十次测量 → 0 |
+| 后台暂停 | `document.hidden` 时跳过渲染 | 切到后台标签页不再烧 CPU |
+
+`?perf=1` 会在标题下显示每帧耗时（注意：headless 浏览器的虚拟时钟会冻结 `performance.now()`，需在真实浏览器里看这个数字）。

@@ -179,16 +179,29 @@
   resize();
 
   // 世界 → 屏幕（透视投影）
+  // 三角函数每帧只算一次（原来每次 proj 调用都重算 4 个 sin/cos，804 节点 × 每帧 = 3000+ 次）
+  let _cyw = 1, _syw = 0, _cp = 1, _sp = 0;
+  function updateTrig() {
+    _cyw = Math.cos(yaw); _syw = Math.sin(yaw);
+    _cp = Math.cos(pitch); _sp = Math.sin(pitch);
+  }
   function proj(x, y, z) {
-    const cyw = Math.cos(yaw), syw = Math.sin(yaw);
-    const x1 = x * cyw - z * syw;
-    const z1 = x * syw + z * cyw;
-    const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const y1 = y * cp - z1 * sp;
-    const z2 = y * sp + z1 * cp;
+    const x1 = x * _cyw - z * _syw;
+    const z1 = x * _syw + z * _cyw;
+    const y1 = y * _cp - z1 * _sp;
+    const z2 = y * _sp + z1 * _cp;
     const zc = Math.max(140, z2 + dist);
     const s = (FOV / zc) * zoom;
     return { x: vw / 2 + pan.x + x1 * s, y: vh / 2 + 24 + pan.y + y1 * s, s, z: z2 };
+  }
+
+  // 文本宽度缓存（measureText 每帧对几十个标签反复调用）
+  const _twCache = new Map();
+  function textW(s, font) {
+    const k = font + '\u0000' + s;
+    let w = _twCache.get(k);
+    if (w === undefined) { ctx.font = font; w = ctx.measureText(s).width; _twCache.set(k, w); }
+    return w;
   }
 
   // ---------- 背景：星云气体 + 3D 星尘 ----------
@@ -236,6 +249,9 @@
     delay: 0,
   }));
   let bodyDip = 0, bodyTurn = 0, ffTarget = 0, ffSnap = false;
+  let zOrder = null, zFrame = 0;
+  const pn = new Map();
+  let perfOn = location.search.includes('perf'), perfMs = 0;
 
   // 腿的"膝"位置：把腿根→目标分成两段，关节点偏离连线（形成蜘蛛的弯折）
   function legJoint(root, tip, sideSign, kneeOut) {
@@ -441,6 +457,9 @@
   }
 
   function draw(now) {
+    // 页面不可见时不做无谓渲染（切到后台标签页不该继续烧 CPU）
+    if (document.hidden && !ffTarget) { requestAnimationFrame(draw); return; }
+    const t0 = performance.now();
     const dt = Math.min(.05, (now - last) / 1000 || .016); last = now;
     // ?ff=<ms>：等时间轴建好后，一次性把时钟推到指定时刻（headless 截图用，rAF 推进不可靠）
     if (ffTarget && timeline.length) { clock = ffTarget; ffTarget = 0; ffSnap = true; }
@@ -457,6 +476,7 @@
     // 相机缓动
     yaw += (yawT - yaw) * .1; pitch += (pitchT - pitch) * .1; zoom += (zoomT - zoom) * .12;
     pan.x += (panT.x - pan.x) * .18; pan.y += (panT.y - pan.y) * .18;
+    updateTrig();
 
     // 状态插值：所有高亮都是连续值（这是"丝滑"的关键，不能布尔跳变）
     // 边和触须用同一个速率，红青两种线条的节奏才一致
@@ -499,21 +519,35 @@
     };
 
     // 全部节点投影 + 深度排序（远 → 近）
-    const pn = new Map();
+    // 排序降频：相机几乎静止时复用上帧顺序（每帧重排 800+ 节点是最大开销之一）
     for (const n of nodes) pn.set(n.id, proj(n.x, n.y, n.z || 0));
-    const order = nodes.slice().sort((a, b) => (pn.get(b.id).z - pn.get(a.id).z));
+    const camMoving = Math.abs(yawT - yaw) > 2e-3 || Math.abs(pitchT - pitch) > 2e-3
+      || Math.abs(zoomT - zoom) > 2e-3 || Math.abs(panT.x - pan.x) > .3 || Math.abs(panT.y - pan.y) > .3;
+    if (!zOrder || camMoving || ++zFrame > 6) {
+      zOrder = nodes.slice().sort((a, b) => (pn.get(b.id).z - pn.get(a.id).z));
+      zFrame = 0;
+    }
+    const order = zOrder;
 
-    // 边（按端点的平均深度排序并入层）
-    for (const e of order.flatMap((n) => outE.get(n.id) || [])) { /* 占位，下面统一画 */ }
+    // 边：冷边按类型批量合并成 3 条 path（891 次独立 stroke → 约 10 次）
     const edgeOrder = edges.map((e, i) => ({ i, z: (pn.get(e.s).z + pn.get(e.t).z) / 2 }))
       .sort((a, b) => b.z - a.z);
+    const cold = { tree: [], link: [], source: [] };
     for (const { i } of edgeOrder) {
       const e = edges[i];
-      if (e.k === 'tree' && e.s === '__hub__') continue;   // 触须=腿，单独画
+      if (e.k === 'tree' && e.s === '__hub__') continue;
       const a = pn.get(e.s), b = pn.get(e.t);
       if (!a || !b) continue;
+      const eh0 = Math.max(0, Math.min(1, e.hit));
+      if (eh0 <= .02) {
+        // 视口裁剪 + 批量：两端都在屏幕外直接跳过
+        if ((a.x < -60 && b.x < -60) || (a.x > vw + 60 && b.x > vw + 60)) continue;
+        if ((a.y < -60 && b.y < -60) || (a.y > vh + 60 && b.y > vh + 60)) continue;
+        (cold[e.k] || cold.source).push([a.x, a.y, b.x, b.y]);
+        continue;
+      }
       const sAvg = (a.s + b.s) / 2;
-      const eh = Math.max(0, Math.min(1, e.hit));
+      const eh = eh0;
       // 全程连续插值：底色 → 命中色，透明度同步抬升（不再有 eh > 阈值 的硬跳变）
       const bc = e.k === 'link' ? [126, 231, 255] : [110, 170, 220];
       const baseA = e.k === 'tree' ? .10 : e.k === 'link' ? .065 : .022;
@@ -523,6 +557,16 @@
       // 线宽做恒定补偿：放大时不该变成粗管子（上限 3.2px）
       ctx.lineWidth = Math.min(3.2, Math.max(.5, (.8 + 0.7 * eh) * sAvg * 1.6));
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    // 冷边批量绘制：3 条 path 覆盖 800+ 条边
+    for (const k of ['source', 'link', 'tree']) {
+      const arr = cold[k];
+      if (!arr.length) continue;
+      ctx.strokeStyle = k === 'link' ? 'rgba(126,231,255,.075)' : k === 'tree' ? 'rgba(110,170,220,.12)' : 'rgba(110,170,220,.026)';
+      ctx.lineWidth = .8;
+      ctx.beginPath();
+      for (const [x1, y1, x2, y2] of arr) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); }
+      ctx.stroke();
     }
 
     // 素材星点（按深度）
@@ -703,6 +747,12 @@
     ctx.globalAlpha = 1;
     for (let i = ripples.length - 1; i >= 0; i--) if (ripples[i].a < .05) ripples.splice(i, 1);
 
+    // 性能统计（?perf=1 时显示在标题下）
+    if (perfOn) {
+      perfMs = perfMs * .9 + (performance.now() - t0) * .1;
+      document.getElementById('hl').textContent =
+        `${perfMs.toFixed(2)} ms/frame · nodes ${nodes.length} · edges ${edges.length} · zoom ${zoom.toFixed(2)}`;
+    }
     requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);

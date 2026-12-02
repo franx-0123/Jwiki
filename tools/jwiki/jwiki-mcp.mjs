@@ -4,7 +4,7 @@
  *
  *   node jwiki-mcp.mjs <corpusDir>          # 或 KB_CORPUS=... node jwiki-mcp.mjs
  *
- * 工具：kb_add / kb_query / kb_read / kb_classify / kb_plan / kb_apply / kb_review / kb_verify / kb_status / kb_list
+ * 工具：kb_add / kb_query / kb_read / kb_classify / kb_plan / kb_apply / kb_review / kb_verify / kb_status / kb_list / kb_nebula
  * 协议：JSON-RPC 2.0，一行一条消息；日志一律走 stderr。
  */
 import fs from 'node:fs';
@@ -105,6 +105,17 @@ const TOOLS = [
     description: '列出素材清单（可按隐私级别过滤）。',
     inputSchema: { type: 'object', properties: { privacy: { type: 'string', enum: ['public', 'personal', 'third-party'] } } },
   },
+  {
+    name: 'kb_nebula',
+    description: '导出星云检索可视化 HTML（节点/边/检索路径动画，单文件可离线打开）。返回生成的文件路径。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        out: { type: 'string', description: '输出文件路径，默认 <库>/review/星云.html' },
+        name: { type: 'string', description: '图上显示的库名' },
+      },
+    },
+  },
 ];
 
 const okText = (o) => ({ content: [{ type: 'text', text: typeof o === 'string' ? o : JSON.stringify(o, null, 2) }] });
@@ -186,6 +197,14 @@ async function callTool(name, a = {}) {
       if (a.privacy) args.push('--privacy', String(a.privacy));
       const r = await ctl(args);
       return okText(r.out.trim());
+    }
+    case 'kb_nebula': {
+      const out = a.out || path.join(CORPUS, 'review', '星云.html');
+      const args = ['nebula', CORPUS, '--out', String(out)];
+      if (a.name) args.push('--name', String(a.name));
+      const r = await ctl(args);
+      if (!r.ok) return errText(r.out.trim());
+      return okText({ ok: true, out: String(out), hint: '用浏览器打开该文件即可交互查看（拖拽旋转 / 滚轮缩放 / 点节点看详情）' });
     }
     default: return errText(`未知工具：${name}`);
   }
