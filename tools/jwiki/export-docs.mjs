@@ -8,6 +8,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const [, , dir, ...rest] = process.argv;
+// 显示名优先用 corpus.json 的 name（目录名只是兜底），这样导出标题和库名一致
+const KB_NAME = (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(dir, 'corpus.json'), 'utf8')).name || path.basename(path.resolve(dir)); }
+  catch { return path.basename(path.resolve(dir)); }
+})();
 if (!dir) { console.error('用法: node export-docs.mjs <corpusDir> [--out 文件]'); process.exit(2); }
 const opt = {};
 for (let i = 0; i < rest.length; i++) if (rest[i].startsWith('--')) opt[rest[i].slice(2)] = rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[++i] : true;
@@ -187,7 +192,7 @@ const pages = docs.map((d, idx) => {
 }).join('\n');
 
 const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<title>${esc(path.basename(dir))}</title>
+<title>${esc(KB_NAME)}</title>
 <style>
 :root{
   --fg:#1d2129;--sub:#4e5969;--muted:#86909c;--line:#e5e6eb;--bg:#fff;--bg-soft:#f7f8fa;
@@ -291,7 +296,7 @@ body.readall .pager{display:none}
 @media (max-width:860px){.layout{grid-template-columns:1fr}nav{display:none}}
 </style></head><body>
 <header>
-  <div class="logo">${esc(path.basename(dir))}<span>${docs.length} 篇文档</span></div>
+  <div class="logo">${esc(KB_NAME)}<span>${docs.length} 篇文档</span></div>
   <div class="search">
     <input id="q" placeholder="搜索标题 / 关键词 / 正文…">
     <button id="readall" title="连续阅读：所有页面展开成一页，Ctrl+F 可搜全库">连续阅读</button>
@@ -376,3 +381,4 @@ console.log(`已生成：${OUT}`);
 console.log(`页面 ${docs.length} 篇 · ${groups.length} 个分组 · ${docs.reduce((s, d) => s + d.sources.length, 0)} 处来源`);
 if (skipped.length) console.log(`已排除 ${skipped.length} 个非阅读页（暂存页 / 私有索引）`);
 console.log(`大小：${(fs.statSync(OUT).size / 1024).toFixed(0)} KB`);
+
