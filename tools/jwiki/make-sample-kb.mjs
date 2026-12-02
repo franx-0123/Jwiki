@@ -133,6 +133,11 @@ writeText(path.join(DST, 'index.md'), `# ${NAME} · 总目录\n\n| 指标 | 数�
   [...byDomain.entries()].map(([d, list]) => `## ${d}\n\n` + list.map((p) => `- [[${p.name}]]`).join('\n')).join('\n\n') + '\n');
 writeText(path.join(DST, 'log.md'), `# 操作日志\n\n- ${new Date().toISOString().slice(0, 10)} 由 make-sample-kb.mjs 从真实库生成示例库（仅保留公开素材）\n`);
 if (fs.existsSync(path.join(SRC, 'AGENTS.md'))) fs.copyFileSync(path.join(SRC, 'AGENTS.md'), path.join(DST, 'AGENTS.md'));
+// 评测集 / 检索日志按需复制（gen-answers、星云回放会用到；不存在就跳过）
+for (const rel of ['review/检索评测集.json', 'review/检索日志.jsonl']) {
+  const from = path.join(SRC, rel);
+  if (fs.existsSync(from)) { fs.mkdirSync(path.dirname(path.join(DST, rel)), { recursive: true }); fs.copyFileSync(from, path.join(DST, rel)); }
+}
 writeJSON(path.join(DST, 'review', 'queue.json'), { version: 1, items: [] });
 for (const d of ['raw', 'wiki', 'entities', 'maps', 'review']) fs.mkdirSync(path.join(DST, d), { recursive: true });
 
