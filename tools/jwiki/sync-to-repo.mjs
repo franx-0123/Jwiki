@@ -25,7 +25,7 @@ const allowExtra = new Set([
   'jwiki.mjs', 'jwiki-mcp.mjs', 'jwiki-server.mjs', 'jwiki-friend-server.mjs', 'jwiki-friend-ui.html',
   'pipeline.mjs', 'eval-retrieval.mjs', 'eval-report.mjs', 'audit-format.mjs', 'profile.mjs',
   'integrate-staging.mjs', 'refile-staging.mjs', 'apply-grayzone.mjs', 'reconcile-queue.mjs',
-  'review-batch.mjs', 'stage-evidence.mjs', 'split-page.mjs', 'export-docs.mjs',
+  'review-batch.mjs', 'stage-evidence.mjs', 'split-page.mjs', 'export-docs.mjs', 'gen-answers.mjs',
   'make-subcorpus.mjs', 'make-full-pack.mjs', 'make-knowledge-pack.mjs', 'make-mini-pack.mjs', 'make-sample-kb.mjs', 'privacy-index.mjs',
   'export-nebula.mjs', 'nebula-live.mjs', 'nebula-template.html', 'README.md',
   'sync-to-repo.mjs',

@@ -133,7 +133,8 @@ async function callModel(prompt) {
 
 const suitePath = path.isAbsolute(opt.cases || "review/检索评测集.json") ? opt.cases : path.join(dir, opt.cases || "review/检索评测集.json");
 // merge 模式下 --cases 指的是"任务包"，不解析成套件
-const cases = opt.merge ? [] : (JSON.parse(fs.readFileSync(suitePath, "utf8")).cases || []);
+// 评测集是可选输入：--ask 单问、或库还没建评测集时，不该因此中断
+const cases = opt.merge ? [] : (fs.existsSync(suitePath) ? (JSON.parse(fs.readFileSync(suitePath, "utf8")).cases || []) : []);
 const picked = LIMIT ? cases.slice(0, LIMIT) : cases;
 
 // ── 交接模式：导出给外部系统作答（不调用模型）
