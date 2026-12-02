@@ -176,7 +176,7 @@
   const ctx = canvas.getContext('2d', { alpha: false });
 
   // ---------- 数据 ----------
-  const nodes = DATA.nodes.map((n) => ({ ...n, z: n.z || 0, hit: 0, target: 0, hover: 0, born: 0 }));
+  const nodes = DATA.nodes.map((n) => ({ ...n, z: n.z || 0, hit: 0, target: 0, hover: 0, born: 0, pr: { x: 0, y: 0, s: 1, z: 0 } }));
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const edges = DATA.edges.map((e) => ({ ...e, hit: 0, target: 0 }));
   const outE = new Map(), inE = new Map();
@@ -188,7 +188,7 @@
 
   // ---------- 3D 相机 ----------
   const FOV = 1500;
-  let vw = 0, vh = 0, dpr = Math.min(2, window.devicePixelRatio || 1);
+  let vw = 0, vh = 0, dpr = Math.min(1.75, window.devicePixelRatio || 1);
   let yaw = 0.55, pitch = -0.22, zoom = 1, dist = 1650;
   let yawT = yaw, pitchT = pitch, zoomT = zoom;
   // 屏幕空间平移（缩放时以光标为锚点，视野才不会跑偏）
@@ -223,6 +223,20 @@
     const zc = Math.max(140, z2 + dist);
     const s = (FOV / zc) * zoom;
     return { x: vw / 2 + pan.x + x1 * s, y: vh / 2 + 24 + pan.y + y1 * s, s, z: z2 };
+  }
+
+  // 把投影结果写进节点自带的 pr 对象，避免每帧 new 800 个对象（GC 抖动的主因）
+  function projectInto(n) {
+    const x1 = n.x * _cyw - n.z * _syw;
+    const z1 = n.x * _syw + n.z * _cyw;
+    const y1 = n.y * _cp - z1 * _sp;
+    const z2 = n.y * _sp + z1 * _cp;
+    const s = (FOV / Math.max(140, z2 + dist)) * zoom;
+    const pr = n.pr;
+    pr.x = vw / 2 + pan.x + x1 * s;
+    pr.y = vh / 2 + 24 + pan.y + y1 * s;
+    pr.s = s; pr.z = z2;
+    return pr;
   }
 
   // 文本宽度缓存（measureText 每帧对几十个标签反复调用）
@@ -269,8 +283,13 @@
 
   // ---------- 动画状态 ----------
   let bodyDip = 0, bodyTurn = 0, ffTarget = 0, ffSnap = false;   // ffTarget/ffSnap 用于截图快进
-  let zOrder = null, zFrame = 0;                                  // 深度排序缓存（相机静止时复用）
-  const pn = new Map();                                           // 每帧节点投影结果
+  let zOrder = null, zFrame = 0;                                  // 节点深度排序缓存（相机静止时复用）
+  let edgeOrder = null, eFrame = 0;                               // 边排序缓存
+  const cold = { tree: [], link: [], source: [] };                 // 冷边批量绘制缓冲（复用，不清空重建）
+  const RAW_BUCKET = [[], [], [], [], [], []];                     // 素材点分桶（按命中/深度）
+  const RAW_COLOR = ['#3d6688', '#456f92', '#4a7ba8', '#c8487d', '#e7548d', '#ff4d9d'];
+  const RAW_ALPHA = [.32, .45, .58, .62, .8, 1];
+  const DUST_BUCKET = [[], [], []];                                // 星尘分桶（按亮度）
   let perfOn = location.search.includes('perf'), perfMs = 0;      // ?perf=1 性能计数
   const ripples = [];
   const flyers = [];                 // 核心 → 目标 的信号
@@ -501,6 +520,17 @@
       ffSnap = false;
     }
 
+    // 处理合并后的滚轮（每帧一次）
+    if (wheelPending) {
+      const w0 = wheelPending; wheelPending = null;
+      const oldZ = zoomT;
+      const nextZ = Math.max(.32, Math.min(6, oldZ * Math.exp(-w0.deltaY * .0026)));
+      const kk = nextZ / oldZ - 1;
+      panT.x -= (w0.x - vw / 2 - panT.x) * kk;
+      panT.y -= (w0.y - vh / 2 - 24 - panT.y) * kk;
+      zoomT = nextZ;
+    }
+
     // 相机缓动
     yaw += (yawT - yaw) * .1; pitch += (pitchT - pitch) * .1; zoom += (zoomT - zoom) * .12;
     pan.x += (panT.x - pan.x) * .18; pan.y += (panT.y - pan.y) * .18;
@@ -527,13 +557,23 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.drawImage(gas, 0, 0, 1200, 800, 0, 0, vw, vh);
 
-    // 3D 星尘（投影 + 深度衰减）
+    // 3D 星尘：按亮度分 3 档批量画（620 次 fill → 3 次）
+    for (let b = 0; b < 3; b++) DUST_BUCKET[b].length = 0;
     for (const d0 of dust3) {
-      const p = proj(d0.x, d0.y, d0.z);
-      if (p.x < -20 || p.x > vw + 20 || p.y < -20 || p.y > vh + 20) continue;
-      ctx.globalAlpha = d0.a * Math.min(1, p.s * 1.1);
-      ctx.fillStyle = '#8fc2ff';
-      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(.4, d0.r * p.s * 1.4), 0, 7); ctx.fill();
+      const pp = proj(d0.x, d0.y, d0.z);
+      if (pp.x < -20 || pp.x > vw + 20 || pp.y < -20 || pp.y > vh + 20) continue;
+      const al = d0.a * Math.min(1, pp.s * 1.1);
+      const bi = al > .28 ? 2 : al > .16 ? 1 : 0;
+      DUST_BUCKET[bi].push(pp.x, pp.y, Math.max(.4, d0.r * pp.s * 1.4));
+    }
+    ctx.fillStyle = '#8fc2ff';
+    for (let b = 0; b < 3; b++) {
+      const arr = DUST_BUCKET[b];
+      if (!arr.length) continue;
+      ctx.globalAlpha = [.14, .26, .42][b];
+      ctx.beginPath();
+      for (let j = 0; j < arr.length; j += 3) { ctx.moveTo(arr[j] + arr[j + 2], arr[j + 1]); ctx.arc(arr[j], arr[j + 1], arr[j + 2], 0, 6.2832); }
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
 
@@ -548,30 +588,35 @@
 
     // 全部节点投影 + 深度排序（远 → 近）
     // 排序降频：相机几乎静止时复用上帧顺序（每帧重排 800+ 节点是最大开销之一）
-    for (const n of nodes) pn.set(n.id, proj(n.x, n.y, n.z || 0));
+    for (const n of nodes) projectInto(n);
     const camMoving = Math.abs(yawT - yaw) > 2e-3 || Math.abs(pitchT - pitch) > 2e-3
       || Math.abs(zoomT - zoom) > 2e-3 || Math.abs(panT.x - pan.x) > .3 || Math.abs(panT.y - pan.y) > .3;
-    if (!zOrder || camMoving || ++zFrame > 6) {
-      zOrder = nodes.slice().sort((a, b) => (pn.get(b.id).z - pn.get(a.id).z));
+    if (!zOrder || ++zFrame > (camMoving ? 2 : 6)) {
+      zOrder = nodes.slice().sort((a, b) => (byId.get(b.id).pr.z - byId.get(a.id).pr.z));
       zFrame = 0;
     }
     const order = zOrder;
 
     // 边：冷边按类型批量合并成 3 条 path（891 次独立 stroke → 约 10 次）
-    const edgeOrder = edges.map((e, i) => ({ i, z: (pn.get(e.s).z + pn.get(e.t).z) / 2 }))
-      .sort((a, b) => b.z - a.z);
-    const cold = { tree: [], link: [], source: [] };
+    // 边排序同样降频（每帧排 891 条边是第二大开销）
+    if (!edgeOrder || ++eFrame > (camMoving ? 2 : 6)) {
+      edgeOrder = edges.map((e, i) => ({ i, z: (byId.get(e.s).pr.z + byId.get(e.t).pr.z) / 2 }))
+        .sort((a, b) => b.z - a.z);
+      eFrame = 0;
+    }
+    cold.tree.length = 0; cold.link.length = 0; cold.source.length = 0;
     for (const { i } of edgeOrder) {
       const e = edges[i];
       if (e.k === 'tree' && e.s === '__hub__') continue;
-      const a = pn.get(e.s), b = pn.get(e.t);
+      const a = byId.get(e.s).pr, b = byId.get(e.t).pr;
       if (!a || !b) continue;
       const eh0 = Math.max(0, Math.min(1, e.hit));
       if (eh0 <= .02) {
         // 视口裁剪 + 批量：两端都在屏幕外直接跳过
         if ((a.x < -60 && b.x < -60) || (a.x > vw + 60 && b.x > vw + 60)) continue;
         if ((a.y < -60 && b.y < -60) || (a.y > vh + 60 && b.y > vh + 60)) continue;
-        (cold[e.k] || cold.source).push([a.x, a.y, b.x, b.y]);
+        const arr = cold[e.k] || cold.source;
+        arr.push(a.x, a.y, b.x, b.y);
         continue;
       }
       const sAvg = (a.s + b.s) / 2;
@@ -593,22 +638,29 @@
       ctx.strokeStyle = k === 'link' ? 'rgba(126,231,255,.075)' : k === 'tree' ? 'rgba(110,170,220,.12)' : 'rgba(110,170,220,.026)';
       ctx.lineWidth = .8;
       ctx.beginPath();
-      for (const [x1, y1, x2, y2] of arr) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); }
+      for (let j = 0; j < arr.length; j += 4) { ctx.moveTo(arr[j], arr[j + 1]); ctx.lineTo(arr[j + 2], arr[j + 3]); }
       ctx.stroke();
     }
 
-    // 素材星点（按深度）
+    // 素材星点：按命中程度 + 深度分 6 桶，每桶一条 path（756 次 fill → 6 次）
+    for (let b = 0; b < 6; b++) RAW_BUCKET[b].length = 0;
     for (const n of order) {
       if (n.t !== 'raw') continue;
-      const p = pn.get(n.id);
+      const p = byId.get(n.id).pr;
       if (p.x < -30 || p.x > vw + 30 || p.y < -30 || p.y > vh + 30) continue;
-      const rr = Math.min(6, Math.max(.5, n.r * p.s * 1.7));
       const hh = Math.max(0, Math.min(1, n.hit));
-      ctx.globalAlpha = (.55 + .45 * hh) * Math.min(1, p.s * 1.3);
-      ctx.fillStyle = hh > 0
-        ? `rgb(${Math.round(74 + 181 * hh)},${Math.round(123 - 46 * hh)},${Math.round(168 - 11 * hh)})`
-        : '#4a7ba8';
-      ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, 7); ctx.fill();
+      const bi = hh > .05 ? 3 + Math.min(2, Math.floor(hh * 2)) : Math.min(2, Math.floor(p.s * 1.3 * 2.4));
+      const arr = RAW_BUCKET[bi];
+      arr.push(p.x, p.y, Math.min(6, Math.max(.5, n.r * p.s * 1.7)));
+    }
+    for (let b = 0; b < 6; b++) {
+      const arr = RAW_BUCKET[b];
+      if (!arr.length) continue;
+      ctx.globalAlpha = RAW_ALPHA[b];
+      ctx.fillStyle = RAW_COLOR[b];
+      ctx.beginPath();
+      for (let j = 0; j < arr.length; j += 3) { ctx.moveTo(arr[j] + arr[j + 2], arr[j + 1]); ctx.arc(arr[j], arr[j + 1], arr[j + 2], 0, 6.2832); }
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
 
@@ -618,7 +670,7 @@
       ctx.textBaseline = 'middle';
       for (const n of order) {
         if (n.t !== 'raw') continue;
-        const p = pn.get(n.id);
+        const p = byId.get(n.id).pr;
         if (p.x < -20 || p.x > vw + 20 || p.y < -20 || p.y > vh + 20) continue;
         const code = n.id.replace(/^R:/, '');
         const txt = lod.rawTitle && n.label ? (n.label.length > 9 ? n.label.slice(0, 8) + '…' : n.label) : code;
@@ -634,7 +686,7 @@
     const hp = proj(0, 0, 0);
     const coreX = hp.x, coreY = hp.y + bodyDip * 3;
     domNodes.forEach((dn, di) => {
-      const dp = pn.get(dn.id);
+      const dp = byId.get(dn.id).pr;
       const g = Math.max(0, Math.min(1, dn.grow));
       // 触须"生长"：终点随 grow 从核一路伸到域，而不是瞬间出现
       const tipX = coreX + (dp.x - coreX) * g;
@@ -647,14 +699,19 @@
       const hot = Math.max(0, (g - .25) / .75);          // 0 = 未命中，1 = 命中
       ctx.strokeStyle = `rgba(130,250,228,${.16 + .84 * hot})`;
       ctx.lineWidth = 1.1 + 2.1 * hot;
-      ctx.shadowColor = 'rgba(94,234,212,.9)';
-      ctx.shadowBlur = 20 * hot;
       ctx.lineCap = 'round';
+      if (hot > .05) {                       // 外发光层（用加宽低透明替代 shadowBlur，快很多）
+        ctx.strokeStyle = `rgba(94,234,212,${.16 * hot})`;
+        ctx.lineWidth = 4.5 + 5 * hot;
+        ctx.beginPath();
+        ctx.moveTo(coreX, coreY);
+        ctx.quadraticCurveTo(cxp, cyp, tipX, tipY);
+        ctx.stroke();
+      }
       ctx.beginPath();
       ctx.moveTo(coreX, coreY);
       ctx.quadraticCurveTo(cxp, cyp, tipX, tipY);
       ctx.stroke();
-      ctx.shadowBlur = 0;
       if (hot > .25) {
         const k = ((now / 1300 + di * 0.13) % 1);
         const u = 1 - k;
@@ -683,7 +740,6 @@
     ctx.fillStyle = '#5eead4';
     ctx.beginPath(); ctx.arc(coreX, coreY, coreR, 0, 7); ctx.fill();
     ctx.fillStyle = '#ff4d9d';
-    ctx.shadowColor = 'rgba(255,77,157,.9)'; ctx.shadowBlur = 18;
     ctx.beginPath(); ctx.arc(coreX, coreY, coreR * .36, 0, 7); ctx.fill();
     ctx.shadowBlur = 0;
 
@@ -691,7 +747,7 @@
     ctx.textBaseline = 'middle';
     for (const n of order) {
       if (n.t !== 'page') continue;
-      const p = pn.get(n.id);
+      const p = byId.get(n.id).pr;
       if (p.x < -40 || p.x > vw + 40 || p.y < -40 || p.y > vh + 40) continue;
       const q = Math.min(11, Math.max(2, (5 + 1.6 * Math.min(1, n.hit)) * p.s * 1.5));
       const hh = Math.max(0, Math.min(1, n.hit));
@@ -708,7 +764,7 @@
       const hot = n.hit > .02;
       if (zoom < .55 && !n.hover) continue;          // 概览模式：只留域字，标签收起
       if (!(hot || n.hover || lod.allPages)) continue;
-      const p = pn.get(n.id);
+      const p = byId.get(n.id).pr;
       const label = n.label.length > 12 ? n.label.slice(0, 11) + '…' : n.label;
       ctx.font = '600 11.5px ui-monospace,Consolas,"Microsoft YaHei",monospace';
       const tw = ctx.measureText(label).width;
@@ -723,7 +779,6 @@
       ctx.strokeStyle = hot ? 'rgba(255,77,157,1)' : 'rgba(150,195,232,.45)';
       ctx.lineWidth = hot ? 1.3 : 1;
       ctx.stroke();
-      if (hot) { ctx.shadowColor = 'rgba(255,77,157,.8)'; ctx.shadowBlur = 16; }
       ctx.fillStyle = hot ? '#ffe0ee' : 'rgba(205,228,246,.9)';
       ctx.fillText(label, x + pad, y + (bh * sc) / 2 + .5);
       ctx.shadowBlur = 0;
@@ -734,7 +789,7 @@
     ctx.textAlign = 'center';
     const domFade = Math.max(0, Math.min(1, 1 - Math.max(0, zoom - 1.9) / 1.1));
     for (const dn of domNodes) {
-      const p = pn.get(dn.id);
+      const p = byId.get(dn.id).pr;
       const hv = Math.max(0, Math.min(1, dn.hit / .8));
       const hot = hv > .05;
       const over = lod.coreOverview ? 1.25 : 1;
@@ -806,18 +861,12 @@
     nodes.forEach((n) => { n.hover = n.id === hoverId ? 1 : 0; });
     canvas.style.cursor = best ? 'pointer' : 'grab';
   });
+  let wheelPending = null;    // 只保留最后一次滚轮事件，每帧最多处理一次
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    const old = zoomT;
-    // 灵敏度提高（原来一格只变 1.14 倍，缩到手软）；范围 0.32~6
-    const next = Math.max(.32, Math.min(6, old * Math.exp(-e.deltaY * .0026)));
-    // 以光标为锚点缩放：保持光标下的点在屏幕上不动
-    const k = next / old - 1;
-    panT.x -= (e.clientX - vw / 2 - panT.x) * k;
-    panT.y -= (e.clientY - vh / 2 - 24 - panT.y) * k;
-    zoomT = next;
+    wheelPending = { x: e.clientX, y: e.clientY, deltaY: e.deltaY };
   }, { passive: false });
-  canvas.addEventListener('dblclick', () => {
+    canvas.addEventListener('dblclick', () => {
     yawT = .55; pitchT = -.22; panT.x = 0; panT.y = 0;
     zoom = Math.min(vw / 1500, (vh - 180) / 1150) * 1.05; zoomT = zoom;
   });
@@ -908,3 +957,6 @@
 </script>
 </body>
 </html>
+
+
+
