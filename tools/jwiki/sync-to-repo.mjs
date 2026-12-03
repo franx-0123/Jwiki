@@ -27,7 +27,7 @@ const allowExtra = new Set([
   'integrate-staging.mjs', 'refile-staging.mjs', 'apply-grayzone.mjs', 'reconcile-queue.mjs',
   'review-batch.mjs', 'stage-evidence.mjs', 'split-page.mjs', 'export-docs.mjs', 'gen-answers.mjs',
   'make-subcorpus.mjs', 'make-full-pack.mjs', 'make-knowledge-pack.mjs', 'make-mini-pack.mjs', 'make-sample-kb.mjs', 'privacy-index.mjs',
-  'export-nebula.mjs', 'nebula-live.mjs', 'nebula-template.html', 'redact.mjs', 'README.md',
+  'export-nebula.mjs', 'nebula-live.mjs', 'nebula-template.html', 'redact.mjs', 'compile.mjs', 'README.md',
   'sync-to-repo.mjs',
 ]);
 
@@ -63,4 +63,5 @@ console.log(JSON.stringify({
   改动: status.split('\n').filter(Boolean),
   下一步: 'cd ' + REPO + ' && git add -A && git commit -m "..." && git push origin main',
 }, null, 2));
+
 

@@ -523,13 +523,19 @@ function buildPageIndex(cfg) {
       keywords = [...new Set(seg)].slice(0, 8);
     }
     const domain = (topics.match(/[^\s,\[\]]+/) || [])[0] || path.basename(path.dirname(f));
+    // aliases / keywords 也要进 BM25 索引：主题合并后原文档名只存在于 aliases 里，
+    // 不进索引就按原名搜不到（这是合并后指标反而下降的直接原因）
+    const alLine = (fm.match(/^aliases:\s*(.+)$/m) || [])[1] || '';
+    const aliases = [...alLine.matchAll(/[^\s,\[\]"']+/g)].map((m) => m[0]).filter((k) => k.length >= 2);
     return {
-      name: path.basename(f, '.md'), file: f, title, body, keywords, domain,
+      name: path.basename(f, '.md'), file: f, title, body, keywords, aliases, domain,
       // 标题词：只用来判断"是不是同一主题"，与关键词分开，避免关键词漂移
       titleTerms: [...new Set(title.replace(/[（(].*?[)）]/g, '')
         .split(/[\s，,、;；:：·・\-—()（）\[\]【】\/]+|与|和|及|跟/)
         .map((s) => s.trim()).filter((s) => s.length >= 2))].slice(0, 3),
-      tokens: tokenize(`${title} ${topics} ${body}`),
+      // 字段权重用"重复 token"近似（BM25 没有字段权重概念）：
+      // 标题 ×3、aliases ×2 —— 合并后的主题页才能被原文档名召回
+      tokens: tokenize(`${title} ${title} ${title} ${aliases.join(' ')} ${aliases.join(' ')} ${topics} ${body}`),
       sources: [...((fm.match(/^sources:\s*(.+)$/m) || [])[1] || '').matchAll(/[A-Z]\d{3}/g)].map((m) => m[0]),
     };
   });
@@ -1063,8 +1069,10 @@ const countOcc = (hay, needle) => {
 
 // ---------------------------------------------------------------- 检索索引（带缓存）
 // 每次查询重扫全部文件是本实现的主要延迟来源：把解析结果按"文件指纹"缓存到磁盘。
+const INDEX_VERSION = 4;   // 索引结构（tokens 构成 / 字段权重）变更时必须递增，否则旧缓存会被复用
 function indexKey(cfg) {
   const h = crypto.createHash('sha256');
+  h.update(`v${INDEX_VERSION}`);
   const man = cfg._manifestPath;
   if (fs.existsSync(man)) h.update(fs.readFileSync(man));
   for (const dir of ['raw', 'wiki']) {
@@ -1103,8 +1111,9 @@ function buildIndex(cfg) {
       staging: /待整合素材$/.test(path.basename(f, '.md')) || get('status') === 'private',   // 暂存页与私有页：不进检索
       kind: 'wiki', id: path.basename(f, '.md'), title: get('title').replace(/^"|"$/g, '') || path.basename(f, '.md'),
       file: rel(cfg.root, f), body,
-      keywords: get('keywords').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean),
-      aliases: get('aliases').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim()).filter(Boolean),
+      // 注意：frontmatter 里是 JSON 数组写法（["a","b"]），split 后每项还带双引号，必须剥掉
+      keywords: get('keywords').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim().replace(/^"|"$/g, '')).filter(Boolean),
+      aliases: get('aliases').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim().replace(/^"|"$/g, '')).filter(Boolean),
       sources: [...(get('sources').match(/[A-Z]\d{3}/g) || [])],
       updated: get('lastMerged') || get('updated'),
       parent: get('parent'),
@@ -1130,7 +1139,7 @@ function buildIndex(cfg) {
       added: (t.match(/^added:\s*(\S+)$/m) || [])[1] || (t.match(/^date:\s*(\S+)$/m) || [])[1] || '',
     });
   }
-  return { version: 3, pages, rawToPages, rawDocs };   // 索引结构变更时递增，强制重建缓存
+  return { version: INDEX_VERSION, pages, rawToPages, rawDocs };   // 索引结构变更时递增，强制重建缓存
 }
 
 function cmdQuery(args) {
@@ -1141,7 +1150,7 @@ function cmdQuery(args) {
   const TOPN = Number(opt.topn || cfg.retrieval?.topN || 30);
   const COV_MIN = Number(opt['cov-min'] ?? cfg.retrieval?.coverageMin ?? 0);   // 0 = 只看命中，不设覆盖下限
   const K1 = Number(cfg.retrieval?.bm25?.k1 ?? 1.2);
-  const B = Number(cfg.retrieval?.bm25?.b ?? 0.75);
+  const B = Number(cfg.retrieval?.bm25?.b ?? 0.45);   // 合并式长页面需要更弱的长度惩罚
   const TITLE_BOOST = Number(cfg.retrieval?.titleBoost ?? 1.5);
   const PAGE_BOOST = Number(cfg.retrieval?.pageBoost ?? 1.3);
   const FRESH = cfg.retrieval?.freshness || { halfLifeDays: 365, weight: 0.15, floor: 0.85 };
@@ -1185,7 +1194,13 @@ function cmdQuery(args) {
   const avgdl = docs.reduce((s, d) => s + d.body.length, 0) / N;
 
   // 大小写不敏感副本：分词时拉丁词已转小写，正文与标题也必须按小写比对
-  for (const d of docs) { d.bodyLower = d.body.toLowerCase(); d.titleLower = d.title.toLowerCase(); }
+  for (const d of docs) {
+    d.bodyLower = d.body.toLowerCase();
+    // aliases 并入 titleLower：合并页的原文档名要享受与标题相同的权重（含 TITLE_BOOST）
+    d.titleLower = (d.title + ' ' + (d.aliases || []).join(' ')).toLowerCase();
+    // 预拼接 aliases：合并页的原文档名只存在于别名里，BM25 必须能命中它
+    d.aliasLower = (d.aliases || []).join(' ').toLowerCase();
+  }
 
   // ④ BM25 基础分
   const df = new Map();
@@ -1196,7 +1211,8 @@ function cmdQuery(args) {
   for (const d of docs) {
     let score = 0; const matched = [];
     for (const tk of tokens) {
-      const tf = countOcc(d.bodyLower, tk) + (d.titleLower.includes(tk) ? 2 : 0);   // 标题命中计双倍词频
+      // 词频 = 正文命中 + 标题命中×2 + aliases 命中×3（把一个词当三次，近似字段权重）
+      const tf = countOcc(d.bodyLower, tk) + (d.titleLower.includes(tk) ? 2 : 0) + (d.aliasLower.includes(tk) ? 3 : 0);
       if (!tf) continue;
       matched.push(tk);
       const norm = 1 - B + B * (d.body.length / (avgdl || 1));
@@ -1218,6 +1234,8 @@ function cmdQuery(args) {
     if (!matched.length && !strong.length) continue;
 
     if (matched.length && matched.some((tk) => d.titleLower.includes(tk))) score *= TITLE_BOOST;
+    // 别名精确命中（查询原文档名）：合并页最强的召回信号，给足权重
+    if ((d.aliases || []).some((a) => a && (normalized.includes(a) || a.includes(normalized)))) score *= 2.2;
     // 子页轻微降权：拆页后子页内容更聚焦，容易压过父页；读者要的是主题入口
     if (d.parent) score *= 0.92;
     if (d.kind === 'wiki') score *= PAGE_BOOST;
@@ -1565,4 +1583,8 @@ if (!cmd || !commands[cmd]) {
   process.exit(2);
 }
 commands[cmd](process.argv.slice(3));
+
+
+
+
 
