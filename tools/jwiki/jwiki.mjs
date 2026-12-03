@@ -1150,7 +1150,7 @@ function cmdQuery(args) {
   const TOPN = Number(opt.topn || cfg.retrieval?.topN || 30);
   const COV_MIN = Number(opt['cov-min'] ?? cfg.retrieval?.coverageMin ?? 0);   // 0 = 只看命中，不设覆盖下限
   const K1 = Number(cfg.retrieval?.bm25?.k1 ?? 1.2);
-  const B = Number(cfg.retrieval?.bm25?.b ?? 0.45);   // 合并式长页面需要更弱的长度惩罚
+  const B = Number(cfg.retrieval?.bm25?.b ?? 0.75);
   const TITLE_BOOST = Number(cfg.retrieval?.titleBoost ?? 1.5);
   const PAGE_BOOST = Number(cfg.retrieval?.pageBoost ?? 1.3);
   const FRESH = cfg.retrieval?.freshness || { halfLifeDays: 365, weight: 0.15, floor: 0.85 };
@@ -1583,6 +1583,11 @@ if (!cmd || !commands[cmd]) {
   process.exit(2);
 }
 commands[cmd](process.argv.slice(3));
+
+
+
+
+
 
 
 
