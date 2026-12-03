@@ -1069,7 +1069,7 @@ const countOcc = (hay, needle) => {
 
 // ---------------------------------------------------------------- 检索索引（带缓存）
 // 每次查询重扫全部文件是本实现的主要延迟来源：把解析结果按"文件指纹"缓存到磁盘。
-const INDEX_VERSION = 4;   // 索引结构（tokens 构成 / 字段权重）变更时必须递增，否则旧缓存会被复用
+const INDEX_VERSION = 5;   // 索引结构（tokens 构成 / 字段权重）变更时必须递增，否则旧缓存会被复用
 function indexKey(cfg) {
   const h = crypto.createHash('sha256');
   h.update(`v${INDEX_VERSION}`);
@@ -1111,6 +1111,9 @@ function buildIndex(cfg) {
       staging: /待整合素材$/.test(path.basename(f, '.md')) || get('status') === 'private',   // 暂存页与私有页：不进检索
       kind: 'wiki', id: path.basename(f, '.md'), title: get('title').replace(/^"|"$/g, '') || path.basename(f, '.md'),
       file: rel(cfg.root, f), body,
+      // 类型/主题域是排序信号（concept/procedure 比 record 更像"制度/规范"），缺了它们排序只能靠 hk
+      type: get('type').trim().replace(/^"|"$/g, '') || 'concept',
+      topics: get('topics').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim().replace(/^"|"$/g, '')).filter(Boolean),
       // 注意：frontmatter 里是 JSON 数组写法（["a","b"]），split 后每项还带双引号，必须剥掉
       keywords: get('keywords').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim().replace(/^"|"$/g, '')).filter(Boolean),
       aliases: get('aliases').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim().replace(/^"|"$/g, '')).filter(Boolean),
@@ -1156,6 +1159,16 @@ function cmdQuery(args) {
   const FRESH = cfg.retrieval?.freshness || { halfLifeDays: 365, weight: 0.15, floor: 0.85 };
   const NOW = opt.now ? Date.parse(opt.now) : Date.now();
   const includePrivate = Boolean(opt['include-private']);
+
+  // 检索排序 v2（骨架级）：把"标题是否精确/覆盖"和"页面类型"纳入最终排序分。
+  // 旧行为是 hk 字典序优先，导致 hk=1 的故障记录压过标题完全匹配的制度页。
+  const V2 = process.env.JWIKI_RETRIEVAL_V2 !== '0';   // 默认开启，设为 0 完全回退旧排序
+  const V2_FLAGS = {
+    title: V2 && process.env.JWIKI_V2_TITLE !== '0',
+    type: V2 && process.env.JWIKI_V2_TYPE !== '0',
+    sort: V2 && process.env.JWIKI_V2_SORT !== '0',
+  };
+  const TYPE_BOOST = { concept: 1.10, procedure: 1.08, index: 1.04, record: 0.99, map: 1.0 };
 
   // ① 查询归一
   const { normalized } = normalizeQuery(rawQ);
@@ -1244,16 +1257,32 @@ function cmdQuery(args) {
     const ageDays = daysSince(dateStr, NOW);
     const fresh = ageDays === null ? 1 : FRESH.floor + (1 - FRESH.floor) * Math.pow(0.5, ageDays / FRESH.halfLifeDays);
     const adjusted = score * (1 - FRESH.weight + FRESH.weight * fresh);
+    // 排序 v2：标题精确/覆盖 + 类型信号，最终排序用 rankScore（hk 只做并列项）
+    let finalScore = adjusted;
+    if (V2 && d.kind === 'wiki') {
+      const tOnly = (d.title || '').toLowerCase();
+      const titleHits = tokens.filter((tk) => tOnly.includes(tk));
+      const titleCov = tokens.length ? titleHits.length / tokens.length : 0;
+      const titleExact = normalized && tOnly && (tOnly === normalized || tOnly.includes(normalized) || normalized.includes(tOnly));
+      if (V2_FLAGS.title) {
+        if (titleExact) finalScore *= 2.2;
+        else if (titleCov >= 0.6) finalScore *= 1 + 1.2 * titleCov;
+        if (titleCov >= 0.8) finalScore *= 1.15;
+      }
+      if (V2_FLAGS.type) finalScore *= TYPE_BOOST[d.type] || 1;
+    }
     const topicN = kws.length || 1;
     scored.push({
-      ...d, rawScore: +score.toFixed(3), baseScore: +adjusted.toFixed(3),
+      ...d, rawScore: +score.toFixed(3), baseScore: +adjusted.toFixed(3), rankScore: +finalScore.toFixed(3),
       freshness: +fresh.toFixed(3), ageDays, matchedTerms: matched,
       hk: hits.length, strongHk: strong.length,
       coverage: +(hits.length / topicN).toFixed(3),
       matchedKeywords: hits, strongKeywords: strong, topicTerms: topicN,
     });
   }
-  mark('打分完成'); scored.sort((a, b) => (b.hk > 0) - (a.hk > 0) || b.hk - a.hk || b.baseScore - a.baseScore);
+  mark('打分完成');
+  if (V2_FLAGS.sort) scored.sort((a, b) => b.rankScore - a.rankScore || b.hk - a.hk || b.baseScore - a.baseScore);
+  else scored.sort((a, b) => (b.hk > 0) - (a.hk > 0) || b.hk - a.hk || b.baseScore - a.baseScore);
 
 
   // ⑥ 组装：页面通道 / 证据通道 + 同源归并
@@ -1278,6 +1307,7 @@ function cmdQuery(args) {
 
   const shape = (d) => ({
     kind: d.kind, id: d.id, title: d.title, score: d.baseScore, rawScore: d.rawScore,
+    rankScore: d.rankScore, type: d.type || null,
     parent: d.parent || null,
     hk: d.hk, strongHk: d.strongHk, coverage: d.coverage,
     matchedKeywords: d.matchedKeywords, strongKeywords: d.strongKeywords,
@@ -1583,6 +1613,8 @@ if (!cmd || !commands[cmd]) {
   process.exit(2);
 }
 commands[cmd](process.argv.slice(3));
+
+
 
 
 
